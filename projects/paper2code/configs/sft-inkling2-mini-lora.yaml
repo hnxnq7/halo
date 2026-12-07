@@ -1,0 +1,46 @@
+# paper2code: LoRA SFT of Inkling-2-Mini on implement + explain data (one 96 GB+ GPU: H200, B200, RTX 6000 PRO).
+# Derived from Halo's examples/sft/inkling2/inkling2-mini-1gpu-lora.yaml (Halo 1.3.0): same model, LoRA targets,
+# packing and memory settings; only the dataset, output_dir and seed differ. Rows above ~9.8k tokens run out of
+# memory on a 96 GB budget, so keep examples (excerpt + answer) well under max_length.
+# Launch (inside the Halo image): python scripts/training/sft.py projects/paper2code/configs/sft-inkling2-mini-lora.yaml
+
+# --- Model ---
+model_name_or_path: thinkingmachines/Inkling-2-Mini
+pad_token: "<|endoftext|>"  # the release's tokenizer names no pad (nor eos) token, and packed rows still pad the tail
+moe_balancing: none  # the experts are frozen, so there is no routing to balance
+
+# --- LoRA (the default r=16, alpha 32, on the text tower's attention, the vision tower's also names q/k/v_proj) ---
+use_peft: true
+lora_dropout: 0.0
+lora_target_modules: '.*language_model\.layers\.\d+\.self_attn\.(q_proj|k_proj|v_proj|relative_position_bias|o_proj)\.linear'
+
+# --- Dataset ---
+dataset:
+- REPLACE_ME/paper2code-sft  # our HF dataset (private while we work); rows: {"messages": [...]}
+conversation_field: messages
+assistant_message_template: "<|message_model|>"  # the release's chat template opens each assistant turn with it
+test_size: 0.01
+dataset_num_proc: 16
+
+# --- Sequence (packed rows, each document kept apart by inkling2_relative_flex and the convolution patches) ---
+packing: true
+max_length: 8192
+per_device_train_batch_size: 1
+per_device_eval_batch_size: 1
+gradient_accumulation_steps: 16
+gradient_checkpointing_kwargs:
+  use_reentrant: true
+
+# --- Optimizer & LR ---
+learning_rate: 1.0e-04
+lr_scheduler_type: cosine
+warmup_steps: 16
+num_train_epochs: 1.0
+
+# --- Checkpointing & eval ---
+output_dir: checkpoints/paper2code-inkling2-mini-sft
+seed: 0
+save_total_limit: 2
+eval_strategy: steps
+eval_steps: 500
+logging_steps: 1

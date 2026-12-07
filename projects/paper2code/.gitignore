@@ -1,0 +1,10 @@
+__pycache__/
+*.pyc
+.pytest_cache/
+data/items/
+data/built/
+data/raw/
+checkpoints/
+*.jsonl
+*.safetensors
+!data/fixtures/*.jsonl

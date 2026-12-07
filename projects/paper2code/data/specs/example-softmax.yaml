@@ -1,0 +1,21 @@
+# Toy spec that exercises the pipeline end to end. NOT a real dataset item: replace with paper functions.
+id: toy-stable-softmax
+paper: {title: "Toy example (pipeline test)", arxiv_id: "", url: "", license: "Apache-2.0"}
+repo: {url: "", commit: "", path: "", symbol: "softmax"}
+excerpt: |
+  Given logits z, the softmax is softmax(z)_i = exp(z_i - max_j z_j) / sum_k exp(z_k - max_j z_j),
+  computed along the last axis. Subtracting the maximum keeps the exponentials from overflowing.
+signature: "def softmax(z):"
+docstring: "Return the softmax of a numpy array z along its last axis."
+entry_point: softmax
+prelude: "import numpy as np"
+reference: |
+  def softmax(z):
+      z = z - z.max(axis=-1, keepdims=True)
+      e = np.exp(z)
+      return e / e.sum(axis=-1, keepdims=True)
+make_inputs: |
+  def make_inputs(rng):
+      shape = tuple(int(s) for s in rng.integers(1, 6, size=int(rng.integers(1, 3))))
+      return {"args": [rng.normal(size=shape) * float(rng.choice([1, 50, 500]))]}
+n_cases: 6
