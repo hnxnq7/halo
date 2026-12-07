@@ -5,17 +5,23 @@ update this file in the same commit as the manifest, and state no number here th
 
 ## Track
 
-- Track: <!-- for example opt-gemma or ft-gpt-oss -->
-- Model: <!-- its Hub ID, for example openai/gpt-oss-20b: the same value as extra.model in submission.yaml -->
-- Category (optimization tracks): <!-- data-processing | tokenization | sft-step-time | async-rl | weight-sync | other -->
-- Reference row (optimization tracks): <!-- the row ID, the same value as extra.reference_row in submission.yaml -->
+- Track: ft-inkling
+- Model: thinkingmachines/Inkling-2-Mini
+- Category (optimization tracks): n/a
+- Reference row (optimization tracks): n/a
 - Best-use tracks: <!-- modal, baseten, nebius, openrouter, firecrawl, lovable, white-circle, or none -->
-- Team lead: <!-- @github-handle -->
-- Branch of the public fork that holds the final code: <!-- for example work -->
+- Team lead: @hnxnq7
+- Branch of the public fork that holds the final code: work
 
 ## What changed and why
 
 <!-- Three to six sentences: what you changed, where in Halo, and why it is better. -->
+
+Work in progress. A LoRA fine-tune of Inkling-2-Mini with Halo that helps people understand research papers and
+reproduce them in code, in two modes: `implement` turns a paper's algorithm or equation into code that passes
+hidden tests built from the authors' own implementation, and `explain` tutors with grounded explanations and
+guiding questions instead of handing over the solution. Training is LoRA SFT, then offline GRPO with test pass
+rates and White Circle policies as rewards. The code is in `projects/paper2code/`.
 
 ## Result
 
@@ -42,4 +48,4 @@ count, model, sequence length, batch size, seed, repeats. Then one line per meas
 
 <!-- Filled once per participant, after reading the Competition Terms and the README of this branch. -->
 
-- Rules read and accepted by: <!-- @github-handle, YYYY-MM-DD -->
+- Rules read and accepted by: @hnxnq7, 2026-12-07

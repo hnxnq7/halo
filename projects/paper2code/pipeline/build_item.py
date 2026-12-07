@@ -7,7 +7,8 @@ Usage:
   python pipeline/build_item.py spec.yaml -o data/items/<id>.json
   python pipeline/build_item.py spec.yaml --fresh-seed 1234   # fresh test cases from new random inputs
 
-spec.yaml (one per function; see data/SCHEMA.md):
+spec.yaml (one per function, in data/specs/; the reference is the authors' code at a pinned commit, and the
+excerpt and docstring give no hints from that code):
   id: adam-update
   paper: {title: "...", arxiv_id: "...", url: "...", license: "..."}
   repo: {url: "...", commit: "<sha>", path: "src/optim.py", symbol: "adam_step"}
