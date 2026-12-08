@@ -1,0 +1,60 @@
+id: probformer-gelu-variance
+paper:
+  title: Probabilistic Transformers for Generative Models (ProbFormer, 2026)
+  arxiv_id: '2612.05810'
+  url: https://arxiv.org/abs/2612.05810
+  license: MIT (code)
+  field: ml
+  released: 2026-12
+  code_first_commit: '2026-12-02'
+repo:
+  url: https://github.com/Hleephilip/ProbFormer_public
+  commit: c7ae328c1da2655a23564cbbf0e4e80c3591294d
+  path: src/probformer/moments/diagonal.py
+  symbol: _gelu_gain, gelu_paired
+excerpt: |
+  ProbFormer attaches an uncertainty to every token of a pretrained Transformer: each activation is a mean and a per-coordinate (diagonal) variance, propagated layer by layer with first-order (delta-method) rules. A layer f is linearized at the mean input mu, the input coordinates are treated as independent, and the output variance of coordinate i is sum_j (df_i/dx_j at mu)^2 * v_j. Variances are computed in float32 and clamped at 0 (a non-finite variance raises FloatingPointError).
+
+  GELU. The mean passes through the activation itself (exact GELU, x Phi(x), or its tanh approximation
+  0.5 x (1 + tanh(sqrt(2/pi) (x + 0.044715 x^3)))), and the variance is multiplied by the squared derivative of the
+  same form, evaluated at the mean.
+signature: 'def gelu_moments(mean, variance, approximate="none"):'
+docstring: 'mean, variance: float tensors of one shape; approximate is "none" or "tanh". Return (out_mean, out_variance),
+  the variance in float32.'
+entry_point: gelu_moments
+prelude: |
+  import math
+  import torch
+  import torch.nn.functional as F
+reference: |
+  def _var(value):
+      raw = value.float()
+      if not bool(torch.isfinite(raw).all()):
+          raise FloatingPointError("Nonfinite SD3 moment variance.")
+      return raw.clamp_min(0)
+
+
+  def _gelu_gain(x, approximate):
+      x = x.float()
+      if approximate == "tanh":
+          a = math.sqrt(2 / math.pi)
+          inner = a * (x + 0.044715 * x.pow(3))
+          t = torch.tanh(inner)
+          return 0.5 * (1 + t) + 0.5 * x * (1 - t.square()) * a * (1 + 0.134145 * x.square())
+      pdf = torch.exp(-0.5 * x.square()) / math.sqrt(2 * math.pi)
+      cdf = 0.5 * (1 + torch.erf(x / math.sqrt(2)))
+      return cdf + x * pdf
+
+  # Wrapper (ours): one stream of gelu_paired.
+  def gelu_moments(mean, variance, approximate="none"):
+      g = _gelu_gain(mean, approximate)
+      return F.gelu(mean, approximate=approximate), _var(g.square() * variance)
+make_inputs: |
+  def make_inputs(rng):
+      shape = (int(rng.integers(1, 4)), int(rng.integers(1, 7)))
+      f = lambda a: torch.tensor(a, dtype=torch.float32)
+      return {"args": [f(rng.normal(0, 2, size=shape)), f(rng.uniform(0, 1, size=shape))],
+              "kwargs": {"approximate": str(rng.choice(["none", "tanh"]))}}
+n_cases: 12
+rtol: 1.0e-05
+atol: 1.0e-06

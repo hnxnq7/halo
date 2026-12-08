@@ -167,6 +167,100 @@ def mxfp4_rtn(M_W, block_size, exp_offset=0):
     sidx = torch.where(code == 0, 7, torch.where(g < 0, 7 - code, 7 + code)).view(out, inp).long()
     return sidx, e.squeeze(-1), scale.expand_as(g).reshape(out, inp)
 """,
+    # Normalizes the branch weights by the largest branch instead of the log-sum-exp of all branches.
+    "lod-merge-branches": """
+def lod_merge(scores, values):
+    outs, lses = [], []
+    for s, v in zip(scores, values):
+        p = torch.nan_to_num(torch.softmax(s, dim=-1), nan=0.0)
+        outs.append(p @ v)
+        lses.append(torch.logsumexp(s, dim=-1))
+    lse = torch.stack(lses, -1)
+    top = lse.amax(-1)
+    safe = torch.where(torch.isfinite(top), top, torch.zeros_like(top))
+    w = torch.nan_to_num(torch.exp(lse - safe[..., None]), nan=0.0)
+    return (torch.stack(outs, -2) * w[..., None]).sum(-2), top
+""",
+    # Drops the log-count correction, so a centroid scores like a single key.
+    "lod-routes": """
+def lod_routes(query, key_sum, value_sum, count, scale, route_count=8, max_region_size=1024, normalize_routing_query=True):
+    g = query.size(1) // key_sum.size(1)
+    c = count.clamp_min(1)
+    mk = (key_sum / c[..., None]).repeat_interleave(g, 1)
+    mv = (value_sum / c[..., None]).repeat_interleave(g, 1)
+    cnt = count.repeat_interleave(g, 1)
+    coarse = (query.float() @ mk.float().transpose(-1, -2)) * scale
+    coarse = coarse.masked_fill(cnt[:, :, None, :].le(0), -torch.inf)
+    rq = query.float() * torch.rsqrt(query.float().square().mean(-1, keepdim=True).clamp_min(1e-12)) if normalize_routing_query else query
+    rs = ((rq.float() @ mk.float().transpose(-1, -2)) * scale).masked_fill(cnt[:, :, None, :].le(0), -torch.inf)
+    k = min(route_count, key_sum.size(2))
+    routes = rs.topk(k, dim=-1).indices
+    sel = torch.gather(cnt[:, :, None, :].expand(-1, -1, query.size(2), -1), -1, routes)
+    ok = rs.gather(-1, routes).isfinite() & sel.le(max_region_size)
+    return coarse, mv, torch.where(ok, routes, torch.full_like(routes, -1))
+""",
+    # Forgets to divide the RMS-normalized dot product by the head dimension.
+    "lod-assignment-scores": """
+def lod_assignment_scores(key, key_sum, count, key_rms_sum, normalized_keys=False):
+    mean_key = key_sum / count.clamp_min(1).unsqueeze(-1)
+    rms = lambda x: x.float() * torch.rsqrt(x.float().square().mean(-1, keepdim=True).clamp_min(1e-12))
+    sim = rms(key) @ rms(mean_key).transpose(-1, -2)
+    if normalized_keys:
+        coh = mean_key.float().square().mean(-1).sqrt() / (key_rms_sum / count.clamp_min(1)).clamp_min(1e-12)
+        sim = sim * coh.unsqueeze(-2)
+    return sim.masked_fill(count.le(0).unsqueeze(-2), -torch.inf)
+""",
+    # Counts the last partial group as a full group of size factor.
+    "lod-adjacent-premerge": """
+def premerge_adjacent(key, value, factor):
+    if factor not in {1, 2, 4, 8, 16, 32}:
+        raise ValueError("bad factor")
+    n = key.size(2)
+    G = (n + factor - 1) // factor
+    pad = G * factor - n
+    k = F.pad(key, (0, 0, 0, pad)).reshape(*key.shape[:2], G, factor, key.size(-1)).sum(3)
+    v = F.pad(value, (0, 0, 0, pad)).reshape(*value.shape[:2], G, factor, value.size(-1)).sum(3)
+    count = torch.full((*key.shape[:2], G, 1), float(factor))
+    member = (torch.arange(n) // factor).view(1, 1, n).expand(*key.shape[:2], n)
+    return k, v, count, member
+""",
+    # Appends the FIRST positions when the state is empty, instead of the last.
+    "lod-split-append-merge": """
+def split_append_merge(block_keys, append_count, reference_keys):
+    b, h, n, _ = block_keys.shape
+    a = min(max(int(append_count), 0), n)
+    every = torch.arange(n).view(1, 1, n).expand(b, h, n)
+    if reference_keys.size(2) == 0 or n == 0:
+        return every[:, :, :a], every[:, :, a:]
+    sim = (block_keys @ reference_keys.transpose(-1, -2)).amax(-1)
+    order = torch.argsort(sim, dim=-1, descending=False)
+    return torch.sort(order[..., :a], -1).values, torch.sort(order[..., a:], -1).values
+""",
+    # Treats the mean and variance as constants, so the output variance is just v / (var + eps).
+    "probformer-layernorm-variance": """
+def layernorm_variance(mean, variance, weight, eps):
+    c = mean.float() - mean.float().mean(-1, keepdim=True)
+    q = c.square().mean(-1, keepdim=True) + eps
+    out = variance.float() / q
+    if weight is not None:
+        out = out * weight.float().square()
+    return out.clamp_min(0)
+""",
+    # Uses Phi(x) as the derivative, dropping the x phi(x) term.
+    "probformer-gelu-variance": """
+def gelu_moments(mean, variance, approximate="none"):
+    cdf = 0.5 * (1 + torch.erf(mean.float() / math.sqrt(2)))
+    return F.gelu(mean, approximate=approximate), (cdf.square() * variance.float()).clamp_min(0)
+""",
+    # Keeps only the diagonal of the softmax Jacobian, (a(1 - a))^2 Var z.
+    "probformer-attention-moments": """
+def attention_moments(q, k, v, q_var, k_var, v_var):
+    s = q.shape[-1] ** -0.5
+    a = torch.softmax((q.float() @ k.float().transpose(-1, -2)) * s, -1)
+    zv = s ** 2 * (q_var.float() @ k.float().square().transpose(-1, -2) + q.float().square() @ k_var.float().transpose(-1, -2))
+    av = (a * (1 - a)).square() * zv
+    return a @ v, (a.square() @ v_var.float() + av @ v.float().square()).clamp_min(0)
+""",
 }
 
 
