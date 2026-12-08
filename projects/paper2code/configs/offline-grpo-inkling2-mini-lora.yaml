@@ -23,6 +23,7 @@ initial_min_log_prob: -0.5
 per_device_train_batch_size: 1
 per_device_eval_batch_size: 1
 gradient_accumulation_steps: 8
+gradient_checkpointing: true
 gradient_checkpointing_kwargs:
   use_reentrant: true
 learning_rate: 2.0e-05
@@ -32,6 +33,7 @@ warmup_steps: 4
 num_train_epochs: 2.0
 max_prompt_length: 2048
 max_completion_length: 4096
+use_chunked_grpo_logprobs: true  # full-vocab logits over 8 completions of ~4k tokens run out of memory on an H200
 
 output_dir: checkpoints/paper2code-inkling2-mini-grpo
 seed: 0

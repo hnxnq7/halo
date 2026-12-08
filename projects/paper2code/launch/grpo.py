@@ -150,13 +150,9 @@ def train_and_merge(policy: str, run_name: str, learning_rate: float, epochs: fl
     volume.commit()
     if result.returncode != 0:
         return f"training failed with return code {result.returncode}"
-    adapters = sorted(out.glob("checkpoint-*"), key=lambda p: int(p.name.split("-")[1]))
-    adapter = adapters[-1] if adapters else out
-    merged = out / "merged"
-    subprocess.run(["halo", "run", "merge-peft-adapters", "--adapter_dir", str(adapter), "--output_dir", str(merged)],
-                   check=True)
-    volume.commit()
-    return f"adapter: {adapter}\nmerged: {merged}"
+    # Serve form: the adapter folded into a copy of the release, by train_sft.py's deployed fold_only.
+    fold = modal.Function.from_name("paper2code-train-sft", "fold_only")
+    return fold.remote(run_name)
 
 
 @app.function(image=modal.Image.debian_slim(python_version="3.12"), timeout=24 * 3600)
