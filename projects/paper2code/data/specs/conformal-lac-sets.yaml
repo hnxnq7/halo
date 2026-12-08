@@ -50,3 +50,13 @@ make_inputs: |
 n_cases: 10
 rtol: 1.0e-9
 atol: 1.0e-12
+notes: >-
+  The score is one minus the softmax of the true class. The threshold uses the finite-sample corrected level
+  ceil((n+1)(1-alpha))/n, computed with numpy's "higher" quantile, not the plain 1 - alpha quantile. A class
+  enters the set when its softmax is at least 1 - q_hat.
+solution: |
+  def conformal_sets(cal_smx, cal_labels, val_smx, alpha):
+      n = cal_labels.shape[0]
+      scores = 1.0 - cal_smx[np.arange(n), cal_labels]
+      qhat = np.quantile(scores, np.ceil((n + 1) * (1 - alpha)) / n, method="higher")
+      return qhat, val_smx >= 1 - qhat

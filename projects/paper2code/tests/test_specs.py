@@ -252,3 +252,24 @@ def get_slopes(n):
 def test_equivalent_implementation_passes(spec_id, seed):
     spec = yaml.safe_load((ROOT / f"data/specs/{spec_id}.yaml").read_text())
     assert run_candidate(EQUIVALENT[spec_id], build(spec, seed=seed)).all_passed
+
+
+def _real_spec_ids():
+    return sorted(p.stem for p in (ROOT / "data/specs").glob("*.yaml") if p.stem != "example-softmax")
+
+
+@pytest.mark.parametrize("spec_id", _real_spec_ids())
+def test_gold_solution_passes_on_fresh_seeds(spec_id):
+    spec = yaml.safe_load((ROOT / f"data/specs/{spec_id}.yaml").read_text())
+    assert spec.get("notes") and spec.get("solution"), "every spec carries notes and a gold solution for SFT"
+    for seed in (0, 11, 23):
+        r = run_candidate(spec["solution"], build(spec, seed=seed))
+        assert r.all_passed, f"seed {seed}: {r.passed}/{r.total} {r.error or r.details}"
+
+
+@pytest.mark.parametrize("spec_id", _real_spec_ids())
+def test_sft_answer_passes_through_eval_extraction(spec_id):
+    from pipeline.build_sft import implement_answer
+    from prompts import extract_code
+    spec = yaml.safe_load((ROOT / f"data/specs/{spec_id}.yaml").read_text())
+    assert run_candidate(extract_code(implement_answer(spec)), build(spec, seed=5)).all_passed

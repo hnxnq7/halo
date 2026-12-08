@@ -57,3 +57,18 @@ make_inputs: |
 n_cases: 10
 rtol: 1.0e-7
 atol: 1.0e-10
+notes: >-
+  The cosine schedule defines alpha_bar(t) with the small offset s = 0.008, and each beta is 1 -
+  alpha_bar(t)/alpha_bar(t-1), clipped at 0.999. Without s, alpha_bar reaches exactly 0 at the last step. The
+  linear schedule scales both endpoints by 1000/T so it extends to any number of steps.
+solution: |
+  def get_named_beta_schedule(schedule_name, num_diffusion_timesteps):
+      T = num_diffusion_timesteps
+      if schedule_name == "linear":
+          scale = 1000 / T
+          return np.linspace(scale * 0.0001, scale * 0.02, T, dtype=np.float64)
+      if schedule_name == "cosine":
+          def alpha_bar(t):
+              return math.cos((t + 0.008) / 1.008 * math.pi / 2) ** 2
+          return np.array([min(1 - alpha_bar((i + 1) / T) / alpha_bar(i / T), 0.999) for i in range(T)])
+      raise NotImplementedError(f"unknown beta schedule: {schedule_name}")

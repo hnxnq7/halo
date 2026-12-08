@@ -66,3 +66,20 @@ make_inputs: |
 n_cases: 10
 rtol: 1.0e-4
 atol: 1.0e-5
+notes: >-
+  The variance term uses the unbiased variance plus eps = 1e-4 inside the square root, a hinge at 1, and
+  averages the two branches (each weighted 1/2). The covariance matrix divides by n - 1 after centering, and its
+  squared off-diagonal entries are summed and divided by the dimension d.
+solution: |
+  def vicreg_loss(x, y, sim_coeff=25.0, std_coeff=25.0, cov_coeff=1.0):
+      n, d = x.shape
+      repr_loss = F.mse_loss(x, y)
+      x = x - x.mean(0)
+      y = y - y.mean(0)
+      std_x = torch.sqrt(x.var(0) + 1e-4)
+      std_y = torch.sqrt(y.var(0) + 1e-4)
+      std_loss = F.relu(1 - std_x).mean() / 2 + F.relu(1 - std_y).mean() / 2
+      def off_diag_sq(c):
+          return (c ** 2).sum() - (torch.diagonal(c) ** 2).sum()
+      cov_loss = off_diag_sq(x.T @ x / (n - 1)) / d + off_diag_sq(y.T @ y / (n - 1)) / d
+      return sim_coeff * repr_loss + std_coeff * std_loss + cov_coeff * cov_loss

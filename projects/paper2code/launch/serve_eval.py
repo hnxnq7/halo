@@ -41,8 +41,6 @@ def serve_and_eval(model: str, served_name: str, seed: int, limit: int, max_toke
     import json
     import subprocess
     import sys
-    import time
-    import urllib.request
 
     import yaml
 
@@ -54,23 +52,10 @@ def serve_and_eval(model: str, served_name: str, seed: int, limit: int, max_toke
     items_path.write_text("\n".join(json.dumps(build(yaml.safe_load(Path(p).read_text()), seed=seed)) for p in specs))
     print(f"built {len(specs)} items (seed {seed})")
 
-    server = subprocess.Popen([
-        "vllm", "serve", model, "--served-model-name", served_name, "--port", "8000",
-        "--max-model-len", "16384", "--gpu-memory-utilization", "0.85",
-        "--reasoning-parser", "inkling", "--trust-remote-code",
-    ])
-    deadline = time.time() + 45 * 60
-    while True:
-        if server.poll() is not None:
-            raise RuntimeError(f"vllm serve exited with code {server.returncode} before it was healthy")
-        try:
-            if urllib.request.urlopen("http://localhost:8000/health", timeout=5).status == 200:
-                break
-        except Exception:
-            pass
-        if time.time() > deadline:
-            raise TimeoutError("vllm serve was not healthy after 45 minutes")
-        time.sleep(10)
+    sys.path.insert(0, "/root/paper2code/launch")
+    from vllm_server import start_vllm
+
+    server = start_vllm(model, served_name)
     print("server healthy")
 
     out = f"/mnt/halo/evals/{served_name}-seed{seed}.jsonl"

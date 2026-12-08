@@ -119,3 +119,21 @@ make_inputs: |
 n_cases: 10
 rtol: 1.0e-4
 atol: 1.0e-5
+notes: >-
+  Every one of the N*V views is an anchor. The denominator sums over all other views, excluding the anchor
+  itself; positives are the other views with the same label (or of the same sample without labels). Each
+  anchor's loss averages over its positives, and the result is the mean over anchors, scaled by temperature /
+  base_temperature. Subtracting the row max before exponentiating keeps it stable without changing the value.
+solution: |
+  def supcon_loss(features, labels=None, temperature=0.07, base_temperature=0.07):
+      n, v = features.shape[0], features.shape[1]
+      z = torch.cat(torch.unbind(features.reshape(n, v, -1), dim=1), dim=0)  # [v*n, d], view-major
+      ids = torch.arange(n) if labels is None else labels.reshape(-1)
+      ids = ids.repeat(v)
+      logits = z @ z.T / temperature
+      self_mask = torch.eye(n * v, dtype=torch.bool)
+      logits = logits.masked_fill(self_mask, float("-inf"))
+      log_prob = logits - torch.logsumexp(logits, dim=1, keepdim=True)
+      pos = (ids[:, None] == ids[None, :]) & ~self_mask
+      mean_log_prob_pos = torch.where(pos, log_prob, torch.zeros_like(log_prob)).sum(1) / pos.sum(1).clamp(min=1)
+      return -(temperature / base_temperature) * mean_log_prob_pos.mean()

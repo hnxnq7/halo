@@ -63,3 +63,18 @@ make_inputs: |
 n_cases: 10
 rtol: 1.0e-4
 atol: 1.0e-4
+notes: >-
+  Each pixel gets the Gaussian mass of its bin of width 2/255 around x, but the two edge bins are open-ended: at
+  x = -1 the lower limit is -infinity, so the log-probability is log CDF(upper), and at x = 1 it is log(1 -
+  CDF(lower)). The CDF uses the tanh approximation and every probability is floored at 1e-12 before the log.
+solution: |
+  def discretized_gaussian_log_likelihood(x, *, means, log_scales):
+      def cdf(v):
+          return 0.5 * (1.0 + th.tanh(np.sqrt(2.0 / np.pi) * (v + 0.044715 * v ** 3)))
+      inv_std = th.exp(-log_scales)
+      cdf_plus = cdf(inv_std * (x - means + 1.0 / 255.0))
+      cdf_min = cdf(inv_std * (x - means - 1.0 / 255.0))
+      log_cdf_plus = th.log(cdf_plus.clamp(min=1e-12))
+      log_one_minus_cdf_min = th.log((1.0 - cdf_min).clamp(min=1e-12))
+      log_delta = th.log((cdf_plus - cdf_min).clamp(min=1e-12))
+      return th.where(x < -0.999, log_cdf_plus, th.where(x > 0.999, log_one_minus_cdf_min, log_delta))

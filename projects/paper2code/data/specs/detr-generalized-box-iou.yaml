@@ -70,3 +70,20 @@ make_inputs: |
 n_cases: 10
 rtol: 1.0e-5
 atol: 1.0e-6
+notes: >-
+  GIoU subtracts the fraction of the enclosing box not covered by the union: IoU - (|C| - |A U B|)/|C|. The
+  union, not the intersection, goes in that term, and C is built from the elementwise min of the top-left
+  corners and max of the bottom-right corners.
+solution: |
+  def generalized_box_iou(boxes1, boxes2):
+      area1 = (boxes1[:, 2] - boxes1[:, 0]) * (boxes1[:, 3] - boxes1[:, 1])
+      area2 = (boxes2[:, 2] - boxes2[:, 0]) * (boxes2[:, 3] - boxes2[:, 1])
+      lt = torch.max(boxes1[:, None, :2], boxes2[:, :2])
+      rb = torch.min(boxes1[:, None, 2:], boxes2[:, 2:])
+      inter = (rb - lt).clamp(min=0).prod(-1)
+      union = area1[:, None] + area2 - inter
+      iou = inter / union
+      lt_c = torch.min(boxes1[:, None, :2], boxes2[:, :2])
+      rb_c = torch.max(boxes1[:, None, 2:], boxes2[:, 2:])
+      area_c = (rb_c - lt_c).clamp(min=0).prod(-1)
+      return iou - (area_c - union) / area_c

@@ -57,3 +57,13 @@ make_inputs: |
 n_cases: 10
 rtol: 1.0e-5
 atol: 1.0e-6
+notes: >-
+  This is the closed-form KL between diagonal Gaussians written in log-variances; the squared mean difference is
+  divided by the second (prior) variance, exp(logvar2). Scalars must be turned into tensors before exp so that a
+  scalar prior such as N(0, 1) works.
+solution: |
+  def normal_kl(mean1, logvar1, mean2, logvar2):
+      ref = next(x for x in (mean1, logvar1, mean2, logvar2) if isinstance(x, th.Tensor))
+      logvar1 = logvar1 if isinstance(logvar1, th.Tensor) else th.tensor(logvar1).to(ref)
+      logvar2 = logvar2 if isinstance(logvar2, th.Tensor) else th.tensor(logvar2).to(ref)
+      return 0.5 * (-1.0 + logvar2 - logvar1 + th.exp(logvar1 - logvar2) + (mean1 - mean2) ** 2 * th.exp(-logvar2))
