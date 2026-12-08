@@ -138,13 +138,22 @@ def train_and_merge(policy: str, run_name: str, learning_rate: float, epochs: fl
     return f"adapter: {adapter}\nmerged: {merged}"
 
 
+@app.function(image=modal.Image.debian_slim(python_version="3.12"), timeout=24 * 3600)
+def run_all(policy: str, run_name: str, k: int, temperature: float, max_tokens: int, learning_rate: float,
+            epochs: float, only_sample: bool, skip_sample: bool) -> str:
+    """Run the whole job in the cloud, so `modal run --detach` survives the local client exiting."""
+    out = [] if skip_sample else [sample_and_score.remote(policy, run_name, k, temperature, max_tokens)]
+    if not only_sample:
+        out.append(train_and_merge.remote(policy, run_name, learning_rate, epochs))
+    return "\n".join(out)
+
+
 @app.local_entrypoint()
 def main(policy: str = "/mnt/halo/checkpoints/sft-v1/merged", run_name: str = "grpo-v1", k: int = 8,
          temperature: float = 1.0, max_tokens: int = 6144, learning_rate: float = 2e-5, epochs: float = 2.0,
          only_sample: bool = False, skip_sample: bool = False) -> None:
-    if not skip_sample:
-        print(sample_and_score.remote(policy, run_name, k, temperature, max_tokens))
+    print(run_all.spawn(policy, run_name, k, temperature, max_tokens, learning_rate, epochs, only_sample,
+                         skip_sample))
     if not only_sample:
-        print(train_and_merge.remote(policy, run_name, learning_rate, epochs))
         print(f"\nnext: modal run projects/paper2code/launch/serve_eval.py "
               f"--model /mnt/halo/checkpoints/{run_name}/merged --served-name {run_name}")

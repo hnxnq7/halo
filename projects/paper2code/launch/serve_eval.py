@@ -76,4 +76,4 @@ def serve_and_eval(model: str, served_name: str, seed: int, limit: int, max_toke
 @app.local_entrypoint()
 def main(model: str = "thinkingmachines/Inkling-2-Mini", served_name: str = "inkling-2-mini-base",
          seed: int = 0, limit: int = 0, max_tokens: int = 8192, split: str = "eval") -> None:
-    print(serve_and_eval.remote(model, served_name, seed, limit, max_tokens, split))
+    print(serve_and_eval.spawn(model, served_name, seed, limit, max_tokens, split))

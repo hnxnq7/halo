@@ -99,11 +99,18 @@ def train_and_merge(run_name: str, epochs: float, learning_rate: float, grad_acc
     return f"adapter: {adapter}\nmerged: {merged}"
 
 
+@app.function(image=modal.Image.debian_slim(python_version="3.12"), timeout=24 * 3600)
+def run_all(run_name: str, epochs: float, learning_rate: float, grad_accum: int, lora_r: int, general_rows: int,
+            general_frac: float, skip_data: bool) -> str:
+    """Run the whole job in the cloud, so `modal run --detach` survives the local client exiting."""
+    out = [] if skip_data else [build_data.remote(run_name, general_rows, general_frac)]
+    out.append(train_and_merge.remote(run_name, epochs, learning_rate, grad_accum, lora_r))
+    return "\n".join(out)
+
+
 @app.local_entrypoint()
 def main(run_name: str = "sft-v1", epochs: float = 3.0, learning_rate: float = 1e-4, grad_accum: int = 4,
          lora_r: int = 32, general_rows: int = 3000, general_frac: float = 0.3, skip_data: bool = False) -> None:
-    if not skip_data:
-        print(build_data.remote(run_name, general_rows, general_frac))
-    print(train_and_merge.remote(run_name, epochs, learning_rate, grad_accum, lora_r))
+    print(run_all.spawn(run_name, epochs, learning_rate, grad_accum, lora_r, general_rows, general_frac, skip_data))
     print(f"\nnext: modal run projects/paper2code/launch/serve_eval.py "
           f"--model /mnt/halo/checkpoints/{run_name}/merged --served-name {run_name}")
