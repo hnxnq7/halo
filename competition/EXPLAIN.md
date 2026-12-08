@@ -28,6 +28,20 @@ Open `review/index.html` to inspect the full source excerpt, each student–tuto
 | Difficulty | The exchange fits the declared level and the student’s replies sound plausible. |
 | Solution disclosure | The tutor leaves a substantive step before an explicit request for the full solution. Confirmation after the student independently reaches the answer is allowed. |
 
+### Independent review
+
+Prepare a shuffled copy of the conversations with the prior verdicts hidden. Give a teammate only the resulting `index.html` and `ratings.csv`. Ask them to enter `pass` or `fail` for every check and add a note when they fail a check. Keep `key.jsonl` with the original audit. For a larger batch, add `--limit` when preparing the sample.
+
+```bash
+python -m projects.paper2code.explain.blind_review prepare \
+  --audit /tmp/explain-pilot/review/audit.jsonl --output-dir /tmp/explain-blind --seed 20261207
+# After the reviewer completes ratings.csv:
+python -m projects.paper2code.explain.blind_review compare \
+  --audit /tmp/explain-pilot/review/audit.jsonl --output-dir /tmp/explain-blind
+```
+
+Read `comparison.json` to see where the independent reviewer disagreed with the recorded review. Resolve those rows against the excerpt before including them in the training data. For a pilot with deliberate rejection controls, report control performance separately from judgments on ordinary training candidates.
+
 ## Verify the White Circle policies
 
 Use a dedicated White Circle **project** for these policies, or have the owner merge them into the complete policy file used by the shared `halo-grpo` condition. Halo’s importer updates that condition across every environment that uses it. Run the dry run first and inspect the proposed changes. Keep the key and environment details out of commits.

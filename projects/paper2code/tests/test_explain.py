@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from projects.paper2code.explain import dialogues, policy_check
+from projects.paper2code.explain import blind_review, dialogues, policy_check
 from projects.paper2code.prompts import SYSTEM_EXPLAIN
 
 
@@ -83,3 +83,28 @@ def test_policy_definition_and_exact_verification(tmp_path, capsys):
     dialogues.write_jsonl(tmp_path / "combined-scored.jsonl", rows)
     with pytest.raises(ValueError, match="missing a completion"):
         policy_check.verify(args)
+
+
+def test_blind_review_hides_decisions_and_detects_disagreement(tmp_path):
+    source = tmp_path / "audit.jsonl"
+    report = tmp_path / "blind"
+    dialogues.write_jsonl(source, [{
+        "id": "private-control-label", "accepted": False, "level": "advanced", "source_url": "https://example.com",
+        "review": {**review(), "grounded": False},
+        "messages": [{"content": word} for word in ["system", "excerpt", "hint", "try", "feedback"]],
+    }])
+    assert blind_review.prepare(source, report, seed=1, limit=None) == 1
+    html = (report / "index.html").read_text()
+    assert "R001" in html and "hint" in html
+    assert "private-control-label" not in html and "Specific check finding" not in html
+    with pytest.raises(ValueError, match="needs a pass or fail"):
+        blind_review.compare(source, report)
+    ratings = report / "ratings.csv"
+    header = ratings.read_text().splitlines()[0]
+    ratings.write_text(header + "\nR001,pass,pass,pass,pass,Reviewer note\n")
+    result = blind_review.compare(source, report)
+    assert result["compared_checks"] == 4
+    assert [(row["check"], row["recorded_rating"]) for row in result["disagreements"]] == [("grounded", "fail")]
+    source.write_text(source.read_text() + "\n")
+    with pytest.raises(ValueError, match="does not match"):
+        blind_review.compare(source, report)
