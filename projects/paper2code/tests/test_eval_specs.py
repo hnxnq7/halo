@@ -285,3 +285,9 @@ def test_eval_and_train_share_no_paper():
     train = {yaml.safe_load(p.read_text())["paper"]["arxiv_id"] for p in (ROOT / "data/specs").glob("*.yaml")}
     evals = {yaml.safe_load(p.read_text())["paper"]["arxiv_id"] for p in EVAL.glob("*.yaml")}
     assert not (train & evals) - {""}
+
+
+def test_eval_references_share_no_long_ngrams_with_training():
+    import subprocess
+    r = subprocess.run([sys.executable, str(ROOT / "pipeline/check_contamination.py")], capture_output=True, text=True)
+    assert r.returncode == 0, r.stdout
