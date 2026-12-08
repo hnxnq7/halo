@@ -37,7 +37,8 @@ volume = modal.Volume.from_name("halo-runs", create_if_missing=True, version=2)
     secrets=[modal.Secret.from_name("huggingface-secret")],
     timeout=3 * 3600,
 )
-def serve_and_eval(model: str, served_name: str, seed: int, limit: int, max_tokens: int, split: str) -> str:
+def serve_and_eval(model: str, served_name: str, seed: int, limit: int, max_tokens: int, split: str,
+                   adapter: str = "") -> str:
     import glob
     import json
     import subprocess
@@ -57,7 +58,7 @@ def serve_and_eval(model: str, served_name: str, seed: int, limit: int, max_toke
     sys.path.insert(0, "/root/paper2code/launch")
     from vllm_server import start_vllm
 
-    server = start_vllm(model, served_name)
+    server = start_vllm(model, served_name, adapter=adapter)
     print("server healthy")
 
     out = f"/mnt/halo/evals/{served_name}-{split}-seed{seed}.jsonl"
@@ -75,5 +76,5 @@ def serve_and_eval(model: str, served_name: str, seed: int, limit: int, max_toke
 
 @app.local_entrypoint()
 def main(model: str = "thinkingmachines/Inkling-2-Mini", served_name: str = "inkling-2-mini-base",
-         seed: int = 0, limit: int = 0, max_tokens: int = 8192, split: str = "eval") -> None:
-    print(serve_and_eval.spawn(model, served_name, seed, limit, max_tokens, split))
+         seed: int = 0, limit: int = 0, max_tokens: int = 8192, split: str = "eval", adapter: str = "") -> None:
+    print(serve_and_eval.spawn(model, served_name, seed, limit, max_tokens, split, adapter))

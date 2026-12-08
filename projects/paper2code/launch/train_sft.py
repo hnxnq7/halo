@@ -1,4 +1,4 @@
-"""LoRA SFT of Inkling-2-Mini on paper2code data on Modal, then merge the adapter into the base for serving.
+"""LoRA SFT of Inkling-2-Mini on paper2code data on Modal, then fold the adapter into a servable copy of the release.
 
 Run from the repository root:
     modal run projects/paper2code/launch/train_sft.py --run-name sft-v1
@@ -8,7 +8,8 @@ Steps, all on the "halo-runs" volume:
   1. build /data/<run>/sft.jsonl: implement rows from the specs, explain rows from /data/explain.jsonl if that file
      exists on the volume, and general chat rows from UltraChat so general skills do not regress;
   2. train with configs/sft-inkling2-mini-lora.yaml, dataset and schedule swapped for this run;
-  3. merge the LoRA into the base at /checkpoints/<run>/merged, which serve_eval.py serves with --model.
+  3. fold the LoRA into a copy of the release at /served/<run> (pipeline/patch_release.py), which serve_eval.py
+     serves with --model; `--fold` redoes only this step.
 """
 from pathlib import Path
 
@@ -60,22 +61,25 @@ def build_data(run_name: str, general_rows: int, general_frac: float) -> str:
     return stats
 
 
-def _merge_latest_adapter(out: Path) -> str:
+def _fold_latest_adapter(run_name: str) -> str:
+    """Fold the run's last adapter into a copy of the release at /mnt/halo/served/<run> (pipeline/patch_release.py),
+    the form vLLM's Inkling 2 build serves."""
     import subprocess
 
+    out = Path(f"/mnt/halo/checkpoints/{run_name}")
     adapters = sorted(out.glob("checkpoint-*"), key=lambda p: int(p.name.split("-")[1]))
     adapter = adapters[-1] if adapters else out
-    merged = out / "merged"
-    subprocess.run(["halo", "run", "merge-peft-adapters", "--adapter_dir", str(adapter), "--output_dir", str(merged)],
-                   check=True, cwd="/workspace")
+    served = Path(f"/mnt/halo/served/{run_name}")
+    subprocess.run(["python", f"{REMOTE_PROJECT}/pipeline/patch_release.py", "--adapter_dir", str(adapter),
+                    "--output_dir", str(served)], check=True, cwd="/workspace")
     volume.commit()
-    return f"adapter: {adapter}\nmerged: {merged}"
+    return f"adapter: {adapter}\nserved: {served}"
 
 
-@app.function(image=image, gpu="H200", volumes={"/mnt/halo": volume},
-              secrets=[modal.Secret.from_name("huggingface-secret")], timeout=2 * 3600)
-def merge_only(run_name: str) -> str:
-    return _merge_latest_adapter(Path(f"/mnt/halo/checkpoints/{run_name}"))
+@app.function(image=image, volumes={"/mnt/halo": volume}, secrets=[modal.Secret.from_name("huggingface-secret")],
+              timeout=2 * 3600, cpu=8, memory=131072)
+def fold_only(run_name: str) -> str:
+    return _fold_latest_adapter(run_name)
 
 
 @app.function(image=image, gpu="H200", volumes={"/mnt/halo": volume},
@@ -108,7 +112,7 @@ def train_and_merge(run_name: str, epochs: float, learning_rate: float, grad_acc
     if result.returncode != 0:
         return f"training failed with return code {result.returncode}"
 
-    return _merge_latest_adapter(out)
+    return fold_only.remote(run_name)
 
 
 @app.function(image=modal.Image.debian_slim(python_version="3.12"), timeout=24 * 3600)
@@ -123,10 +127,10 @@ def run_all(run_name: str, epochs: float, learning_rate: float, grad_accum: int,
 @app.local_entrypoint()
 def main(run_name: str = "sft-v1", epochs: float = 3.0, learning_rate: float = 1e-4, grad_accum: int = 4,
          lora_r: int = 32, general_rows: int = 3000, general_frac: float = 0.3, skip_data: bool = False,
-         merge: bool = False) -> None:
-    if merge:  # only merge the run's latest adapter (after a run whose merge step did not finish)
-        print(merge_only.spawn(run_name))
+         fold: bool = False) -> None:
+    if fold:  # only fold the run's latest adapter into a servable release copy, without training
+        print(fold_only.spawn(run_name))
         return
     print(run_all.spawn(run_name, epochs, learning_rate, grad_accum, lora_r, general_rows, general_frac, skip_data))
     print(f"\nnext: modal run projects/paper2code/launch/serve_eval.py "
-          f"--model /mnt/halo/checkpoints/{run_name}/merged --served-name {run_name}")
+          f"--model /mnt/halo/served/{run_name} --served-name {run_name}")
