@@ -5,9 +5,8 @@ Run from the repository root (no local GPU needed):
     modal run projects/paper2code/launch/serve_eval.py --seed 1 --limit 5     # quick check
     modal run projects/paper2code/launch/serve_eval.py --split train         # the training specs instead
 
-It builds every spec in data/eval_specs/ (held-out papers; --split train for data/specs/) into a test item, starts `vllm serve`, waits for /health, asks the model
-to implement each item and runs the hidden tests. It prints the eval summary and writes per-item results to
-the Modal volume "halo-runs" under /evals/.
+It runs eval/score_model.py (the eval command, which serves the model and scores data/eval_specs/, or data/specs/
+with --split train) in Halo's vLLM image and writes per-item results to the Modal volume "halo-runs" under /evals/.
 """
 from pathlib import Path
 
@@ -39,39 +38,23 @@ volume = modal.Volume.from_name("halo-runs", create_if_missing=True, version=2)
 )
 def serve_and_eval(model: str, served_name: str, seed: int, limit: int, max_tokens: int, split: str,
                    adapter: str = "") -> str:
-    import glob
-    import json
+    """Runs eval/score_model.py, the eval command the judges run, and keeps per-item results on the volume."""
     import subprocess
     import sys
 
-    import yaml
-
-    sys.path.insert(0, "/root/paper2code")
-    from pipeline.build_item import build
-
-    items_path = Path("/tmp/items.jsonl")
-    folder = "eval_specs" if split == "eval" else "specs"
-    specs = sorted(p for p in glob.glob(f"/root/paper2code/data/{folder}/*.yaml") if "example-" not in p)
-    items_path.write_text("\n".join(json.dumps(build(yaml.safe_load(Path(p).read_text()), seed=seed)) for p in specs))
-    print(f"built {len(specs)} {split} items (seed {seed})")
-
-    sys.path.insert(0, "/root/paper2code/launch")
-    from vllm_server import start_vllm
-
-    server = start_vllm(model, served_name, adapter=adapter)
-    print("server healthy")
-
     out = f"/mnt/halo/evals/{served_name}-{split}-seed{seed}.jsonl"
     Path(out).parent.mkdir(parents=True, exist_ok=True)
-    cmd = [sys.executable, "/root/paper2code/eval/run_eval.py", "--items", str(items_path),
-           "--server", "http://localhost:8000", "--model", served_name, "--seed", str(seed),
-           "--max-tokens", str(max_tokens), "--out", out]
+    cmd = [sys.executable, "/root/paper2code/eval/score_model.py", "--model", model, "--served-name", served_name,
+           "--seed", str(seed), "--split", split, "--max-tokens", str(max_tokens), "--out", out]
     if limit:
         cmd += ["--limit", str(limit)]
-    summary = subprocess.run(cmd, capture_output=True, text=True, check=True).stdout
-    server.terminate()
+    if adapter:
+        cmd += ["--adapter", adapter]
+    result = subprocess.run(cmd, capture_output=True, text=True)
     volume.commit()
-    return summary
+    if result.returncode != 0:
+        raise RuntimeError(f"score_model.py failed ({result.returncode}):\n{result.stderr[-4000:]}")
+    return result.stdout
 
 
 @app.local_entrypoint()
