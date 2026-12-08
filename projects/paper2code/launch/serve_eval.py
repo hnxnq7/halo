@@ -3,8 +3,9 @@
 Run from the repository root (no local GPU needed):
     modal run projects/paper2code/launch/serve_eval.py                        # base Inkling-2-Mini, seed 0
     modal run projects/paper2code/launch/serve_eval.py --seed 1 --limit 5     # quick check
+    modal run projects/paper2code/launch/serve_eval.py --split train         # the training specs instead
 
-It builds every spec in data/specs/ into a test item, starts `vllm serve`, waits for /health, asks the model
+It builds every spec in data/eval_specs/ (held-out papers; --split train for data/specs/) into a test item, starts `vllm serve`, waits for /health, asks the model
 to implement each item and runs the hidden tests. It prints the eval summary and writes per-item results to
 the Modal volume "halo-runs" under /evals/.
 """
@@ -36,7 +37,7 @@ volume = modal.Volume.from_name("halo-runs", create_if_missing=True, version=2)
     secrets=[modal.Secret.from_name("huggingface-secret")],
     timeout=3 * 3600,
 )
-def serve_and_eval(model: str, served_name: str, seed: int, limit: int, max_tokens: int) -> str:
+def serve_and_eval(model: str, served_name: str, seed: int, limit: int, max_tokens: int, split: str) -> str:
     import glob
     import json
     import subprocess
@@ -48,9 +49,10 @@ def serve_and_eval(model: str, served_name: str, seed: int, limit: int, max_toke
     from pipeline.build_item import build
 
     items_path = Path("/tmp/items.jsonl")
-    specs = sorted(p for p in glob.glob("/root/paper2code/data/specs/*.yaml") if "example-" not in p)
+    folder = "eval_specs" if split == "eval" else "specs"
+    specs = sorted(p for p in glob.glob(f"/root/paper2code/data/{folder}/*.yaml") if "example-" not in p)
     items_path.write_text("\n".join(json.dumps(build(yaml.safe_load(Path(p).read_text()), seed=seed)) for p in specs))
-    print(f"built {len(specs)} items (seed {seed})")
+    print(f"built {len(specs)} {split} items (seed {seed})")
 
     sys.path.insert(0, "/root/paper2code/launch")
     from vllm_server import start_vllm
@@ -58,7 +60,7 @@ def serve_and_eval(model: str, served_name: str, seed: int, limit: int, max_toke
     server = start_vllm(model, served_name)
     print("server healthy")
 
-    out = f"/mnt/halo/evals/{served_name}-seed{seed}.jsonl"
+    out = f"/mnt/halo/evals/{served_name}-{split}-seed{seed}.jsonl"
     Path(out).parent.mkdir(parents=True, exist_ok=True)
     cmd = [sys.executable, "/root/paper2code/eval/run_eval.py", "--items", str(items_path),
            "--server", "http://localhost:8000", "--model", served_name, "--seed", str(seed),
@@ -73,5 +75,5 @@ def serve_and_eval(model: str, served_name: str, seed: int, limit: int, max_toke
 
 @app.local_entrypoint()
 def main(model: str = "thinkingmachines/Inkling-2-Mini", served_name: str = "inkling-2-mini-base",
-         seed: int = 0, limit: int = 0, max_tokens: int = 8192) -> None:
-    print(serve_and_eval.remote(model, served_name, seed, limit, max_tokens))
+         seed: int = 0, limit: int = 0, max_tokens: int = 8192, split: str = "eval") -> None:
+    print(serve_and_eval.remote(model, served_name, seed, limit, max_tokens, split))

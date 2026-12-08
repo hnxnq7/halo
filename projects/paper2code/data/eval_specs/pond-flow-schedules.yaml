@@ -1,0 +1,63 @@
+id: pond-flow-schedules
+paper:
+  title: "DiffusionPOND: Scalable and Online Reinforcement Learning for Few-step Diffusion (2026)"
+  arxiv_id: "2612.03900"
+  url: "https://arxiv.org/abs/2612.03900"
+  license: "Apache-2.0 (code)"
+  field: ml
+  released: "2026-12-03"
+  code_first_commit: "2026-12-03"
+repo:
+  url: "https://github.com/Tencent-TEXCH/DiffusionPOND"
+  commit: "d642f14d4477bfd5932b7709262ac1b7b0c94e6a"
+  path: "src/visual_rl/sampling.py"
+  symbol: "shifted_schedule, trigflow_to_rf_schedule"
+excerpt: |
+  Sampling uses a rectified-flow time grid sigma in [0, 1], strictly decreasing from 1 to 0.
+  Shifted schedule: take steps + 1 evenly spaced values from 1 to 0 and apply the static shift
+    sigma' = shift * sigma / (1 + (shift - 1) * sigma).
+  TrigFlow conversion: a TrigFlow time grid is given by angles theta, starting at theta_max = arctan(sigma_max),
+  followed by the given intermediate angles and ending at 0. A TrigFlow state cos(theta) x + sin(theta) noise
+  corresponds to the rectified-flow time sigma = sin(theta) / (cos(theta) + sin(theta)). Compute the angles in
+  float64.
+signature: "def flow_schedule(kind, steps=None, shift=None, sigma_max=None, mid_angles=None):"
+docstring: >-
+  kind is "shifted" (uses steps and shift; return float32) or "trigflow" (uses sigma_max and the list mid_angles;
+  return float64). Return the 1-D torch tensor of sigmas, including both endpoints.
+entry_point: flow_schedule
+prelude: |
+  import math
+  import torch
+reference: |
+  def shifted_schedule(steps, shift, *, device=None, dtype=torch.float32):
+      """Explicit static flow shift; dynamic model-specific shifts stay in adapters."""
+      if type(steps) is not int or steps < 1 or not math.isfinite(shift) or shift <= 0:
+          raise ValueError("steps and shift must be positive")
+      sigmas = torch.linspace(1, 0, steps + 1, dtype=dtype, device=device)
+      return shift * sigmas / (1 + (shift - 1) * sigmas)
+
+
+  def trigflow_to_rf_schedule(sigma_max, mid_angles, *, device=None):
+      """Convert a TrigFlow (sin/cos) time grid with sigma_max=tan(theta_max) into an RF sigma schedule beta/(alpha+beta)."""
+      angles = torch.tensor([math.atan(sigma_max), *mid_angles, 0.], dtype=torch.float64, device=device)
+      if not ((angles[:-1] > angles[1:]) & (angles[1:] >= 0)).all():
+          raise ValueError("angles must strictly decrease to zero")
+      sigmas = angles.sin() / (angles.cos() + angles.sin())
+      return sigmas
+
+  # Wrapper (ours): one entry point for both grids (the upstream input validation is omitted).
+  def flow_schedule(kind, steps=None, shift=None, sigma_max=None, mid_angles=None):
+      if kind == "shifted":
+          return shifted_schedule(steps, shift)
+      return trigflow_to_rf_schedule(sigma_max, mid_angles)
+make_inputs: |
+  def make_inputs(rng):
+      if rng.random() < 0.5:
+          return {"args": ["shifted"], "kwargs": {"steps": int(rng.integers(1, 12)), "shift": float(rng.choice([1.0, 3.0, 0.5, 5.0]))}}
+      sigma_max = float(rng.choice([1.0, 80.0, 160.0]))
+      top = math.atan(sigma_max)
+      mids = sorted(rng.uniform(0.05, top * 0.95, size=int(rng.integers(0, 4))).tolist(), reverse=True)
+      return {"args": ["trigflow"], "kwargs": {"sigma_max": sigma_max, "mid_angles": mids}}
+n_cases: 12
+rtol: 1.0e-6
+atol: 1.0e-7
