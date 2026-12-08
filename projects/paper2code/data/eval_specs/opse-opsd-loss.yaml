@@ -1,0 +1,103 @@
+id: opse-opsd-loss
+paper:
+  title: "Zero-Data On-Policy Self-Evolution of Large Language Models (2026)"
+  arxiv_id: "2612.00577"
+  url: "https://arxiv.org/abs/2612.00577"
+  license: "MIT (code)"
+  field: ml
+  released: "2026-12"
+  code_first_commit: "2026-11-28"
+repo:
+  url: "https://github.com/GasolSun36/OPSE"
+  commit: "23bc6a279ccbfc9b086e7bcf583b1cc722d92c2e"
+  path: "opse/distill/opsd_loss.py"
+  symbol: "add_tail_bucket, generalized_jsd, opsd_loss"
+excerpt: |
+  On-policy self-distillation compares the student and the frozen teacher on a sparse support: the teacher's top-k
+  vocabulary entries plus one tail bucket holding the remaining mass, so both distributions over the k + 1 buckets
+  sum to one. The tail log-probability is log(1 - sum exp(log p)), with the log of the summed mass clamped at most
+  -1e-7 for stability.
+  The divergence is the generalized Jensen-Shannon divergence with weight beta and mixture m = (1 - beta) p_S + beta p_T:
+  beta = 0 gives the forward KL(p_T || p_S), beta = 1 the reverse KL(p_S || p_T), and otherwise
+  beta * KL(p_T || m) + (1 - beta) * KL(p_S || m).
+  Each per-(token, bucket) term is clamped from above at vocab_clip before summing over buckets (for the mixture,
+  the beta-weighted sum of the two terms is clamped), so a token's value can even be negative. The loss is the
+  mean over response tokens (mask set) of the per-token divergence: sum(values * mask) / max(sum(mask), 1).
+signature: "def opsd_loss_from_topk(student_topk_log_probs, teacher_topk_log_probs, response_mask, beta=0.0, vocab_clip=0.05):"
+docstring: >-
+  student_topk_log_probs, teacher_topk_log_probs: float tensors [batch, len, k], both evaluated at the teacher's
+  top-k token ids; response_mask: [batch, len] of 0/1. vocab_clip None or <= 0 disables the clamp. Return the
+  scalar loss.
+entry_point: opsd_loss_from_topk
+prelude: |
+  import numpy as np
+  import torch
+  import torch.nn.functional as F
+reference: |
+  def token_mean(values, mask):
+      return (values * mask).sum() / mask.sum().clamp(min=1)
+
+
+  def _tail_log_prob(log_probs):
+      log_mass = torch.logsumexp(log_probs, dim=-1, keepdim=True)
+      log_mass = torch.clamp(log_mass, max=-1e-7)
+      return torch.log(-torch.expm1(log_mass))
+
+
+  def add_tail_bucket(student_topk_log_probs, teacher_topk_log_probs, add_tail=True):
+      student_tail = _tail_log_prob(student_topk_log_probs)
+      teacher_tail = _tail_log_prob(teacher_topk_log_probs)
+      student_topk_log_probs = torch.cat([student_topk_log_probs, student_tail], dim=-1)
+      teacher_topk_log_probs = torch.cat([teacher_topk_log_probs, teacher_tail], dim=-1)
+      return student_topk_log_probs, teacher_topk_log_probs
+
+
+  def clipped_kl(input_log_probs, target_log_probs, vocab_clip=None):
+      per_vocab = F.kl_div(input_log_probs, target_log_probs, reduction="none", log_target=True)
+      if vocab_clip is not None and vocab_clip > 0:
+          per_vocab = per_vocab.clamp(max=vocab_clip)
+      return per_vocab.sum(-1)
+
+
+  def generalized_jsd(student_log_probs, teacher_log_probs, beta, vocab_clip=None):
+      if beta == 0.0:
+          return clipped_kl(student_log_probs, teacher_log_probs, vocab_clip)
+      if beta == 1.0:
+          return clipped_kl(teacher_log_probs, student_log_probs, vocab_clip)
+      apply_vocab_clip = vocab_clip is not None and vocab_clip > 0
+      beta_tensor = torch.tensor(beta, dtype=student_log_probs.dtype, device=student_log_probs.device)
+      mixture_log_probs = torch.logsumexp(
+          torch.stack(
+              [
+                  student_log_probs + torch.log1p(-beta_tensor),
+                  teacher_log_probs + torch.log(beta_tensor),
+              ]
+          ),
+          dim=0)
+      if apply_vocab_clip:
+          kl_teacher = F.kl_div(mixture_log_probs, teacher_log_probs, reduction="none", log_target=True)
+          kl_student = F.kl_div(mixture_log_probs, student_log_probs, reduction="none", log_target=True)
+          per_vocab = torch.lerp(kl_student, kl_teacher, beta_tensor)
+          return per_vocab.clamp(max=vocab_clip).sum(-1)
+      kl_teacher = F.kl_div(mixture_log_probs, teacher_log_probs, reduction="none", log_target=True).sum(-1)
+      kl_student = F.kl_div(mixture_log_probs, student_log_probs, reduction="none", log_target=True).sum(-1)
+      return torch.lerp(kl_student, kl_teacher, beta_tensor)
+
+  # Wrapper (ours): build the tail-bucket support, then opsd_loss without rollout importance weights.
+  def opsd_loss_from_topk(student_topk_log_probs, teacher_topk_log_probs, response_mask, beta=0.0, vocab_clip=0.05):
+      s, t = add_tail_bucket(student_topk_log_probs, teacher_topk_log_probs)
+      return token_mean(generalized_jsd(s, t, beta, vocab_clip=vocab_clip), response_mask)
+make_inputs: |
+  def make_inputs(rng):
+      b, l, k = int(rng.integers(1, 3)), int(rng.integers(1, 5)), int(rng.integers(2, 6))
+      def topk_logprobs():
+          logits = rng.normal(0, 2, size=(b, l, 50))
+          lp = logits - np.log(np.exp(logits).sum(-1, keepdims=True))
+          return torch.tensor(np.sort(lp, axis=-1)[..., ::-1][..., :k].copy(), dtype=torch.float32)
+      mask = torch.tensor((rng.random(size=(b, l)) < 0.8).astype("float32"))
+      kwargs = {"beta": float(rng.choice([0.0, 1.0, 0.5, 0.2])), "vocab_clip": rng.choice([0.05, 0.05, None, 0.0])}
+      kwargs["vocab_clip"] = None if kwargs["vocab_clip"] is None else float(kwargs["vocab_clip"])
+      return {"args": [topk_logprobs(), topk_logprobs(), mask], "kwargs": kwargs}
+n_cases: 14
+rtol: 1.0e-4
+atol: 1.0e-6

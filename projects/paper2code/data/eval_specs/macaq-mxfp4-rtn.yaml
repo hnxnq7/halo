@@ -1,0 +1,69 @@
+id: macaq-mxfp4-rtn
+paper:
+  title: "Diff4Diff: Differential Activation Quantization for Diffusion Transformers (2026), MACaQ quantizer"
+  arxiv_id: "2611.36272"
+  url: "https://arxiv.org/abs/2611.36272"
+  license: "Apache-2.0 (code)"
+  field: ml
+  released: "2026-11 (after Nov 20)"
+  code_first_commit: "2026-11-10"
+repo:
+  url: "https://github.com/huawei-csl/MACaQ"
+  commit: "7bf8e7642d9f47536f552881e1c2e2afc15a6bba"
+  path: "quantize/macaq_mxfp4.py"
+  symbol: "mxfp4_rtn_signed_index"
+excerpt: |
+  Weights are rounded to nearest in the OCP MXFP4 format: blocks of `block_size` consecutive values along a row
+  share one power-of-two scale, and each value is an E2M1 code with magnitudes {0, 0.5, 1, 1.5, 2, 3, 4, 6}.
+  The block exponent is floor(log2(amax)) - 2 + exp_offset, with amax the block's largest magnitude (floored at
+  1e-12); the -2 is the exponent of the largest E2M1 magnitude 6 = 1.5 * 2^2. Each |value| / scale is rounded to
+  the nearest magnitude code 0..7 with the midpoint thresholds 0.25, 0.75, 1.25, 1.75, 2.5, 3.5, 5 (a value
+  exactly on a threshold rounds down). Codes are stored as signed indices into the 15-entry table
+  [-6, -4, -3, -2, -1.5, -1, -0.5, 0, 0.5, 1, 1.5, 2, 3, 4, 6]: index 7 + code for positive values, 7 - code for
+  negative ones, and 7 for zero.
+signature: "def mxfp4_rtn(M_W, block_size, exp_offset=0):"
+docstring: >-
+  M_W: float tensor [out, inp], inp divisible by block_size. Return (sidx, log2_scale, scale_elem): the int64
+  signed indices [out, inp], the per-block exponents [out, inp // block_size] (float32), and the scale broadcast to
+  every element [out, inp].
+entry_point: mxfp4_rtn
+prelude: |
+  import torch
+reference: |
+  @torch.no_grad()
+  def mxfp4_rtn_signed_index(M_W, block_size, exp_offset=0):
+      out, inp = M_W.shape
+      nblk = inp // block_size
+      M_g = M_W.float().view(out, nblk, block_size)
+      amax = M_g.abs().amax(dim=-1, keepdim=True).clamp(min=1e-12)
+      log2_amax = torch.floor(torch.log2(amax)) - 2.0 + float(exp_offset)
+      scale = torch.exp2(log2_amax)
+      abs_s = (M_g / scale).abs()
+      code = torch.where(abs_s > 5.0, 7,
+             torch.where(abs_s > 3.5, 6,
+             torch.where(abs_s > 2.5, 5,
+             torch.where(abs_s > 1.75, 4,
+             torch.where(abs_s > 1.25, 3,
+             torch.where(abs_s > 0.75, 2,
+             torch.where(abs_s > 0.25, 1,
+             torch.zeros_like(abs_s, dtype=torch.long)))))))).long()
+      neg = (M_g < 0)
+      sidx = torch.where(code == 0, torch.full_like(code, 7),
+                         torch.where(neg, 7 - code, 7 + code)).view(out, inp)
+      scale_elem = scale.expand(out, nblk, block_size).reshape(out, inp).contiguous()
+      return sidx, log2_amax.squeeze(-1), scale_elem
+
+  # Wrapper (ours): the item's name.
+  def mxfp4_rtn(M_W, block_size, exp_offset=0):
+      return mxfp4_rtn_signed_index(M_W, block_size, exp_offset)
+make_inputs: |
+  def make_inputs(rng):
+      bs = int(rng.choice([2, 4, 8]))
+      out, inp = int(rng.integers(1, 4)), bs * int(rng.integers(1, 4))
+      w = rng.normal(0, float(rng.choice([0.01, 1.0, 30.0])), size=(out, inp))
+      if rng.random() < 0.3:
+          w[0, 0] = 0.0
+      return {"args": [torch.tensor(w, dtype=torch.float32), bs], "kwargs": {"exp_offset": int(rng.choice([0, 1, -1]))}}
+n_cases: 14
+rtol: 0.0
+atol: 0.0

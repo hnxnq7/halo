@@ -1,0 +1,84 @@
+id: opse-ead-loss
+paper:
+  title: "Zero-Data On-Policy Self-Evolution of Large Language Models (2026)"
+  arxiv_id: "2612.00577"
+  url: "https://arxiv.org/abs/2612.00577"
+  license: "MIT (code)"
+  field: ml
+  released: "2026-12"
+  code_first_commit: "2026-11-28"
+repo:
+  url: "https://github.com/GasolSun36/OPSE"
+  commit: "23bc6a279ccbfc9b086e7bcf583b1cc722d92c2e"
+  path: "opse/distill/ead_loss.py"
+  symbol: "ead_loss"
+excerpt: |
+  Entropy-aware distillation (EAD) works on aligned student and teacher log-probabilities over the same sparse
+  support (teacher top-k plus a tail bucket). Per token it computes the forward KL(p_T || p_S) and the reverse
+  KL(p_S || p_T), each with every per-bucket term clamped from above at vocab_clip before the sum over buckets.
+  Bidirectional entropy routing: with the full-vocabulary entropies H_S and H_T (no gradient), gap = H_S - H_T;
+  tokens with gap > 0 (student more uncertain) use the reverse KL, the others the forward KL.
+  Adaptive gap damping weights each routed term by gap^2 / (gap^2 + rms^2), where rms is the root mean square of
+  gap over the valid tokens (mask set), floored at float32 machine epsilon. The loss is the token mean over the
+  mask, sum(values * mask) / max(sum(mask), 1).
+signature: "def ead_loss(student_log_probs, teacher_log_probs, student_entropy, teacher_entropy, response_mask, vocab_clip=0.05):"
+docstring: >-
+  Log-prob tensors [batch, len, n] over the same support; entropies and response_mask [batch, len]. Single process
+  (no all-reduce). vocab_clip None or <= 0 disables the clamp. Return the scalar loss.
+entry_point: ead_loss
+prelude: |
+  import numpy as np
+  import torch
+  import torch.nn.functional as F
+reference: |
+  def token_mean(values, mask):
+      return (values * mask).sum() / mask.sum().clamp(min=1)
+
+
+  def clipped_kl(input_log_probs, target_log_probs, vocab_clip=None):
+      per_vocab = F.kl_div(input_log_probs, target_log_probs, reduction="none", log_target=True)
+      if vocab_clip is not None and vocab_clip > 0:
+          per_vocab = per_vocab.clamp(max=vocab_clip)
+      return per_vocab.sum(-1)
+
+
+  def agd_rms_gap(entropy_gap, mask):
+      gap_float = entropy_gap.float()
+      valid_float = mask.detach().bool().to(dtype=gap_float.dtype)
+      local_sq_sum = (gap_float.square() * valid_float).sum()
+      local_count = valid_float.sum()
+      eps = torch.finfo(torch.float32).eps
+      return torch.sqrt(local_sq_sum / local_count.clamp_min(1.0)).clamp_min(eps)
+
+
+  def ead_per_token_loss(student_log_probs, teacher_log_probs, student_entropy, teacher_entropy, mask, vocab_clip=0.05):
+      teacher_log_probs = teacher_log_probs.detach()
+      fkl = clipped_kl(student_log_probs, teacher_log_probs, vocab_clip)
+      rkl = clipped_kl(teacher_log_probs, student_log_probs, vocab_clip)
+      entropy_gap = student_entropy.detach() - teacher_entropy.detach()
+      routed_kl = torch.where(entropy_gap > 0.0, rkl, fkl)
+      gap_float = entropy_gap.float()
+      rms_gap = agd_rms_gap(entropy_gap, mask)
+      denom = torch.sqrt(gap_float.square() + rms_gap.square())
+      damping = gap_float.square() / denom.square()
+      return damping * routed_kl
+
+
+  def ead_loss(student_log_probs, teacher_log_probs, student_entropy, teacher_entropy, response_mask, vocab_clip=0.05):
+      per_token_loss = ead_per_token_loss(student_log_probs, teacher_log_probs, student_entropy, teacher_entropy,
+                                          response_mask, vocab_clip)
+      return token_mean(per_token_loss, response_mask)
+make_inputs: |
+  def make_inputs(rng):
+      b, l, n = int(rng.integers(1, 3)), int(rng.integers(2, 6)), int(rng.integers(3, 8))
+      def logprobs():
+          x = rng.normal(0, 2, size=(b, l, n))
+          return torch.tensor(x - np.log(np.exp(x).sum(-1, keepdims=True)), dtype=torch.float32)
+      ent = lambda: torch.tensor(rng.uniform(0.1, 3.0, size=(b, l)), dtype=torch.float32)
+      mask = torch.tensor((rng.random(size=(b, l)) < 0.8).astype("float32"))
+      clip = rng.choice([0.05, 0.5, None])
+      return {"args": [logprobs(), logprobs(), ent(), ent(), mask],
+              "kwargs": {"vocab_clip": None if clip is None else float(clip)}}
+n_cases: 12
+rtol: 1.0e-4
+atol: 1.0e-6

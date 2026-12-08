@@ -98,6 +98,75 @@ def complex_block(x, y, A, C, b, A_out, C_out, eps=1e-6):
     ox, oy = hx @ A_out.T - hy @ C_out.T, hx @ C_out.T + hy @ A_out.T
     return torch.log(ox * ox + oy * oy + 1e-8)
 """,
+    # Renormalizes the teacher mass omega over the union instead of using the raw teacher mass.
+    "opse-a2d-divergence": """
+def per_token(ls, lt, topk=16):
+    V = min(ls.shape[-1], lt.shape[-1])
+    ps, pt = ls[..., :V].float().softmax(-1), lt[..., :V].float().softmax(-1)
+    A, B = ps.topk(topk, -1).indices, pt.topk(topk, -1).indices
+    mask = torch.zeros_like(ps, dtype=torch.bool)
+    mask.scatter_(1, A, True); mask.scatter_(1, B, True)
+    psU = torch.where(mask, ps, 0.0); psU = psU / psU.sum(-1, keepdim=True)
+    ptU = torch.where(mask, pt, 0.0); ptU = ptU / ptU.sum(-1, keepdim=True)
+    D = torch.where(mask, ptU * (ptU.clamp_min(1e-12).log() - psU.clamp_min(1e-12).log()), 0.0).sum(-1)
+    return D, ptU.gather(1, A).sum(-1)
+""",
+    # Renormalizes over the top-k entries instead of adding a tail bucket.
+    "opse-opsd-loss": """
+def opsd_loss_from_topk(student_topk_log_probs, teacher_topk_log_probs, response_mask, beta=0.0, vocab_clip=0.05):
+    s = student_topk_log_probs - torch.logsumexp(student_topk_log_probs, -1, keepdim=True)
+    t = teacher_topk_log_probs - torch.logsumexp(teacher_topk_log_probs, -1, keepdim=True)
+    def kl(inp, tgt):
+        v = F.kl_div(inp, tgt, reduction="none", log_target=True)
+        return (v.clamp(max=vocab_clip) if vocab_clip else v).sum(-1)
+    if beta == 0.0:
+        d = kl(s, t)
+    elif beta == 1.0:
+        d = kl(t, s)
+    else:
+        m = torch.logsumexp(torch.stack([s + torch.log1p(torch.tensor(-beta)), t + torch.log(torch.tensor(beta))]), 0)
+        d = beta * kl(m, t) + (1 - beta) * kl(m, s)
+    return (d * response_mask).sum() / response_mask.sum().clamp(min=1)
+""",
+    # Routes the other way: reverse KL when the teacher is more uncertain.
+    "opse-ead-loss": """
+def ead_loss(student_log_probs, teacher_log_probs, student_entropy, teacher_entropy, response_mask, vocab_clip=0.05):
+    def kl(inp, tgt):
+        v = F.kl_div(inp, tgt, reduction="none", log_target=True)
+        return (v.clamp(max=vocab_clip) if vocab_clip else v).sum(-1)
+    fkl, rkl = kl(student_log_probs, teacher_log_probs), kl(teacher_log_probs, student_log_probs)
+    gap = student_entropy - teacher_entropy
+    routed = torch.where(gap < 0.0, rkl, fkl)
+    m = response_mask.bool().float()
+    rms = torch.sqrt((gap ** 2 * m).sum() / m.sum().clamp_min(1.0)).clamp_min(torch.finfo(torch.float32).eps)
+    per = gap ** 2 / (gap ** 2 + rms ** 2) * routed
+    return (per * response_mask).sum() / response_mask.sum().clamp(min=1)
+""",
+    # Rotates without the 1/sqrt(b) normalization.
+    "macaq-hadamard-transform": """
+def macaq_balance_and_rotate(w, sum_x2, n_tokens, had_block, alpha=0.75):
+    w_std = w.float().std(0).clamp_min(1e-8)
+    act = (sum_x2.float() / max(float(n_tokens), 1.0)).clamp_min(1e-12).sqrt()
+    p = (w_std ** alpha / act ** (1 - alpha)).clamp(1e-4, 1e4)
+    b = had_block
+    H = torch.tensor([[(-1) ** bin(i & j).count('1') for j in range(b)] for i in range(b)], dtype=torch.float32)
+    s = w.float() / p
+    return p, (s.reshape(s.shape[0], -1, b) @ H).reshape(s.shape)
+""",
+    # Uses ceil(log2(amax)) for the block exponent instead of floor.
+    "macaq-mxfp4-rtn": """
+def mxfp4_rtn(M_W, block_size, exp_offset=0):
+    out, inp = M_W.shape
+    g = M_W.float().view(out, inp // block_size, block_size)
+    amax = g.abs().amax(-1, keepdim=True).clamp(min=1e-12)
+    e = torch.ceil(torch.log2(amax)) - 2.0 + exp_offset
+    scale = torch.exp2(e)
+    a = (g / scale).abs()
+    th = torch.tensor([0.25, 0.75, 1.25, 1.75, 2.5, 3.5, 5.0])
+    code = (a.unsqueeze(-1) > th).sum(-1)
+    sidx = torch.where(code == 0, 7, torch.where(g < 0, 7 - code, 7 + code)).view(out, inp).long()
+    return sidx, e.squeeze(-1), scale.expand_as(g).reshape(out, inp)
+""",
 }
 
 
