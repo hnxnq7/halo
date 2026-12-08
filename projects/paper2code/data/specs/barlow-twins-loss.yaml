@@ -1,0 +1,61 @@
+id: barlow-twins-loss
+paper:
+  title: "Barlow Twins: Self-Supervised Learning via Redundancy Reduction (Zbontar et al., 2021)"
+  arxiv_id: "2103.03230"
+  url: "https://arxiv.org/abs/2103.03230"
+  license: "MIT (code)"
+  field: ml
+repo:
+  url: "https://github.com/facebookresearch/barlowtwins"
+  commit: "8e8d284ca0bc02f88b92328e53f9b901e86b4a3c"
+  path: "main.py"
+  symbol: "BarlowTwins.forward, off_diagonal"
+excerpt: |
+  Two distorted views of a batch give embeddings z^A and z^B (batch size N, dimension D). Each embedding
+  dimension is normalized along the batch (zero mean, unit standard deviation), and the cross-correlation
+  matrix between the two views is
+    C_ij = (1/N) * sum_b zhat^A_{b,i} * zhat^B_{b,j}.
+  The loss pushes C toward the identity:
+    L_BT = sum_i (1 - C_ii)^2  +  lambda * sum_i sum_{j != i} C_ij^2,
+  an invariance term on the diagonal and a redundancy-reduction term, weighted by lambda, on the off-diagonal.
+signature: "def barlow_twins_loss(z1, z2, lambd=0.0051):"
+docstring: >-
+  z1, z2: torch tensors [N, D], the projector outputs for the two views. Normalize each dimension as
+  BatchNorm does in training mode without affine parameters (batch mean, biased batch variance, eps=1e-5).
+  Return the scalar loss for a single device.
+entry_point: barlow_twins_loss
+prelude: |
+  import torch
+  import torch.nn as nn
+reference: |
+  def off_diagonal(x):
+      # return a flattened view of the off-diagonal elements of a square matrix
+      n, m = x.shape
+      assert n == m
+      return x.flatten()[:-1].view(n - 1, n + 1)[:, 1:].flatten()
+
+  # Wrapper (ours): BarlowTwins.forward after the projector, on one device (no all_reduce).
+  def barlow_twins_loss(z1, z2, lambd=0.0051):
+      bn = nn.BatchNorm1d(z1.shape[1], affine=False)
+      batch_size = z1.shape[0]
+
+      # empirical cross-correlation matrix
+      c = bn(z1).T @ bn(z2)
+
+      # sum the cross-correlation matrix between all gpus
+      c.div_(batch_size)
+
+      on_diag = torch.diagonal(c).add_(-1).pow_(2).sum()
+      off_diag = off_diagonal(c).pow_(2).sum()
+      loss = on_diag + lambd * off_diag
+      return loss
+make_inputs: |
+  def make_inputs(rng):
+      n, d = int(rng.integers(3, 9)), int(rng.integers(2, 7))
+      base = rng.normal(size=(n, d))
+      z1 = torch.tensor(base + rng.normal(0, 0.3, size=(n, d)), dtype=torch.float32)
+      z2 = torch.tensor(base + rng.normal(0, 0.3, size=(n, d)), dtype=torch.float32)
+      return {"args": [z1, z2], "kwargs": {"lambd": float(rng.choice([0.0051, 0.1, 1.0]))}}
+n_cases: 10
+rtol: 1.0e-4
+atol: 1.0e-5

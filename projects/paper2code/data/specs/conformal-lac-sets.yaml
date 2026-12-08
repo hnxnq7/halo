@@ -1,0 +1,52 @@
+id: conformal-lac-sets
+paper:
+  title: "A Gentle Introduction to Conformal Prediction and Distribution-Free Uncertainty Quantification (Angelopoulos & Bates, 2021)"
+  arxiv_id: "2107.07511"
+  url: "https://arxiv.org/abs/2107.07511"
+  license: "MIT (code)"
+  field: statistics
+repo:
+  url: "https://github.com/aangelopoulos/conformal-prediction"
+  commit: "0426de356dbfa71c4c46be81d1973255ac66d050"
+  path: "notebooks/imagenet-smallest-sets.ipynb"
+  symbol: "split conformal prediction sets (calibration cell)"
+excerpt: |
+  Split conformal classification. Given a classifier's softmax outputs on n calibration points with true labels:
+    1. Score each calibration point by s_i = 1 - f(X_i)_{Y_i}, one minus the softmax of the true class.
+    2. Let q_hat be the ceil((n + 1)(1 - alpha)) / n empirical quantile of s_1, ..., s_n (take the higher
+       order statistic rather than interpolating).
+    3. For a new input, the prediction set is { y : f(X_test)_y >= 1 - q_hat }.
+  Then P(Y_test in C(X_test)) >= 1 - alpha for exchangeable data.
+signature: "def conformal_sets(cal_smx, cal_labels, val_smx, alpha):"
+docstring: >-
+  Compute q_hat exactly as numpy.quantile(scores, ceil((n + 1) * (1 - alpha)) / n, method="higher"), the
+  authors' convention (it can pick one order statistic above the textbook ceil((n + 1)(1 - alpha))-th score).
+  cal_smx: numpy [n, K] softmax scores; cal_labels: int numpy [n]; val_smx: numpy [m, K]; alpha in (0, 1).
+  Return (qhat, prediction_sets), where prediction_sets is a boolean numpy [m, K] mask.
+entry_point: conformal_sets
+prelude: |
+  import numpy as np
+reference: |
+  # Wrapper (ours) around the notebook's calibration cell; numpy 2 renamed interpolation= to method=.
+  def conformal_sets(cal_smx, cal_labels, val_smx, alpha):
+      n = cal_labels.shape[0]
+      # 1: get conformal scores. n = calib_Y.shape[0]
+      cal_scores = 1-cal_smx[np.arange(n),cal_labels]
+      # 2: get adjusted quantile
+      q_level = np.ceil((n+1)*(1-alpha))/n
+      qhat = np.quantile(cal_scores, q_level, method='higher')
+      prediction_sets = val_smx >= (1-qhat) # 3: form prediction sets
+      return qhat, prediction_sets
+make_inputs: |
+  def make_inputs(rng):
+      n, m, k = int(rng.integers(20, 60)), int(rng.integers(1, 6)), int(rng.integers(3, 8))
+      def smx(rows):
+          z = rng.normal(0, 2, size=(rows, k))
+          e = np.exp(z - z.max(1, keepdims=True))
+          return e / e.sum(1, keepdims=True)
+      cal = smx(n)
+      labels = np.array([rng.choice(k, p=p) for p in cal])
+      return {"args": [cal, labels, smx(m), float(rng.choice([0.05, 0.1, 0.2]))]}
+n_cases: 10
+rtol: 1.0e-9
+atol: 1.0e-12

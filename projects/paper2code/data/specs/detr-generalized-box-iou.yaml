@@ -1,0 +1,72 @@
+id: detr-generalized-box-iou
+paper:
+  title: "Generalized Intersection over Union (Rezatofighi et al., 2019), as used in DETR (Carion et al., 2020)"
+  arxiv_id: "1902.09630"
+  url: "https://arxiv.org/abs/1902.09630"
+  license: "Apache-2.0 (code)"
+  field: ml
+repo:
+  url: "https://github.com/facebookresearch/detr"
+  commit: "29901c51d7fe8712168b8d0d64351170bc0f83e0"
+  path: "util/box_ops.py"
+  symbol: "generalized_box_iou"
+excerpt: |
+  For two axis-aligned boxes A and B, let C be the smallest axis-aligned box enclosing both. Generalized IoU is
+    GIoU(A, B) = IoU(A, B) - |C \ (A U B)| / |C|  =  IoU - (|C| - |A U B|) / |C|,
+  where IoU = |A n B| / |A U B|. GIoU lies in (-1, 1]; unlike IoU it still varies, and still gives a gradient,
+  when the boxes do not overlap.
+signature: "def generalized_box_iou(boxes1, boxes2):"
+docstring: >-
+  boxes1: torch tensor [N, 4], boxes2: [M, 4], both as (x0, y0, x1, y1) with x1 >= x0 and y1 >= y0. Return the
+  [N, M] matrix of pairwise GIoU values.
+entry_point: generalized_box_iou
+prelude: |
+  import numpy as np
+  import torch
+reference: |
+  # torchvision.ops.boxes.box_area, inlined so the reference needs no torchvision
+  def box_area(boxes):
+      return (boxes[:, 2] - boxes[:, 0]) * (boxes[:, 3] - boxes[:, 1])
+
+
+  # modified from torchvision to also return the union
+  def box_iou(boxes1, boxes2):
+      area1 = box_area(boxes1)
+      area2 = box_area(boxes2)
+
+      lt = torch.max(boxes1[:, None, :2], boxes2[:, :2])  # [N,M,2]
+      rb = torch.min(boxes1[:, None, 2:], boxes2[:, 2:])  # [N,M,2]
+
+      wh = (rb - lt).clamp(min=0)  # [N,M,2]
+      inter = wh[:, :, 0] * wh[:, :, 1]  # [N,M]
+
+      union = area1[:, None] + area2 - inter
+
+      iou = inter / union
+      return iou, union
+
+
+  def generalized_box_iou(boxes1, boxes2):
+      # degenerate boxes gives inf / nan results
+      # so do an early check
+      assert (boxes1[:, 2:] >= boxes1[:, :2]).all()
+      assert (boxes2[:, 2:] >= boxes2[:, :2]).all()
+      iou, union = box_iou(boxes1, boxes2)
+
+      lt = torch.min(boxes1[:, None, :2], boxes2[:, :2])
+      rb = torch.max(boxes1[:, None, 2:], boxes2[:, 2:])
+
+      wh = (rb - lt).clamp(min=0)  # [N,M,2]
+      area = wh[:, :, 0] * wh[:, :, 1]
+
+      return iou - (area - union) / area
+make_inputs: |
+  def make_inputs(rng):
+      def boxes(k):
+          xy = rng.uniform(0, 10, size=(k, 2))
+          wh = rng.uniform(0.5, 6, size=(k, 2))
+          return torch.tensor(np.concatenate([xy, xy + wh], axis=1), dtype=torch.float32)
+      return {"args": [boxes(int(rng.integers(1, 6))), boxes(int(rng.integers(1, 6)))]}
+n_cases: 10
+rtol: 1.0e-5
+atol: 1.0e-6

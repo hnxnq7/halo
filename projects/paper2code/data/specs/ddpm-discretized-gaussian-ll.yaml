@@ -1,0 +1,65 @@
+id: ddpm-discretized-gaussian-ll
+paper:
+  title: "Denoising Diffusion Probabilistic Models (Ho et al., 2020); Improved DDPM (Nichol & Dhariwal, 2021)"
+  arxiv_id: "2006.11239"
+  url: "https://arxiv.org/abs/2006.11239"
+  license: "MIT (code)"
+  field: ml
+repo:
+  url: "https://github.com/openai/improved-diffusion"
+  commit: "1bc7bbbdc414d83d4abf2ad8cc1446dc36c4e4d5"
+  path: "improved_diffusion/losses.py"
+  symbol: "discretized_gaussian_log_likelihood"
+excerpt: |
+  Image data are integers 0..255 scaled linearly to [-1, 1], so the last decoder step uses a discrete
+  likelihood. Each pixel value x gets the Gaussian mass of its bin:
+    p(x) = integral from delta_minus(x) to delta_plus(x) of N(v; mu, sigma^2) dv,
+    delta_plus(x)  = +infinity if x = 1,   else x + 1/255,
+    delta_minus(x) = -infinity if x = -1,  else x - 1/255.
+  The standard normal CDF is evaluated with the tanh approximation
+    Phi(v) ~ 0.5 * (1 + tanh( sqrt(2/pi) * (v + 0.044715 * v^3) )).
+  Probabilities are floored at 1e-12 before taking logs.
+signature: "def discretized_gaussian_log_likelihood(x, *, means, log_scales):"
+docstring: >-
+  x, means and log_scales (log standard deviations) are torch tensors of the same shape, x on the [-1, 1] grid
+  of 256 levels; treat x < -0.999 as the bottom bin and x > 0.999 as the top bin. Return log-probabilities in
+  nats, shaped like x.
+entry_point: discretized_gaussian_log_likelihood
+prelude: |
+  import numpy as np
+  import torch as th
+reference: |
+  def approx_standard_normal_cdf(x):
+      return 0.5 * (1.0 + th.tanh(np.sqrt(2.0 / np.pi) * (x + 0.044715 * th.pow(x, 3))))
+
+
+  def discretized_gaussian_log_likelihood(x, *, means, log_scales):
+      assert x.shape == means.shape == log_scales.shape
+      centered_x = x - means
+      inv_stdv = th.exp(-log_scales)
+      plus_in = inv_stdv * (centered_x + 1.0 / 255.0)
+      cdf_plus = approx_standard_normal_cdf(plus_in)
+      min_in = inv_stdv * (centered_x - 1.0 / 255.0)
+      cdf_min = approx_standard_normal_cdf(min_in)
+      log_cdf_plus = th.log(cdf_plus.clamp(min=1e-12))
+      log_one_minus_cdf_min = th.log((1.0 - cdf_min).clamp(min=1e-12))
+      cdf_delta = cdf_plus - cdf_min
+      log_probs = th.where(
+          x < -0.999,
+          log_cdf_plus,
+          th.where(x > 0.999, log_one_minus_cdf_min, th.log(cdf_delta.clamp(min=1e-12))),
+      )
+      assert log_probs.shape == x.shape
+      return log_probs
+make_inputs: |
+  def make_inputs(rng):
+      shape = (int(rng.integers(1, 4)), int(rng.integers(2, 6)))
+      levels = rng.integers(0, 256, size=shape)
+      levels[0, 0], levels[-1, -1] = 0, 255  # always include both edge bins
+      x = th.tensor(levels / 127.5 - 1.0, dtype=th.float32)
+      means = th.tensor(np.clip(levels / 127.5 - 1.0 + rng.normal(0, 0.05, size=shape), -1, 1), dtype=th.float32)
+      log_scales = th.tensor(rng.uniform(-6.0, -1.0, size=shape), dtype=th.float32)
+      return {"args": [x], "kwargs": {"means": means, "log_scales": log_scales}}
+n_cases: 10
+rtol: 1.0e-4
+atol: 1.0e-4

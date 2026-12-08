@@ -1,0 +1,68 @@
+id: vicreg-loss
+paper:
+  title: "VICReg: Variance-Invariance-Covariance Regularization for Self-Supervised Learning (Bardes et al., 2022)"
+  arxiv_id: "2105.04906"
+  url: "https://arxiv.org/abs/2105.04906"
+  license: "MIT (code)"
+  field: ml
+repo:
+  url: "https://github.com/facebookresearch/vicreg"
+  commit: "4e12602fd495af83efd1631fbe82523e6db092e0"
+  path: "main_vicreg.py"
+  symbol: "VICReg.forward, off_diagonal"
+excerpt: |
+  For two batches of embeddings Z and Z' (n samples, d dimensions) the loss is
+    l(Z, Z') = lambda * s(Z, Z') + mu * [v(Z) + v(Z')] + nu * [c(Z) + c(Z')].
+  Invariance: s is the mean squared error between Z and Z'.
+  Variance: v(Z) = (1/d) * sum_j max(0, gamma - S(z^j, eps)), with S(x, eps) = sqrt(Var(x) + eps), the
+  standard deviation of dimension j over the batch, gamma = 1 and eps = 1e-4.
+  Covariance: with C(Z) = 1/(n-1) * sum_i (z_i - z_bar)(z_i - z_bar)^T, c(Z) = (1/d) * sum_{i != j} C(Z)_ij^2.
+signature: "def vicreg_loss(x, y, sim_coeff=25.0, std_coeff=25.0, cov_coeff=1.0):"
+docstring: >-
+  x, y: torch tensors [n, d] of embeddings for the two views. Return the scalar loss on a single device. Note
+  that the two variance terms are each weighted by 1/2 (std_coeff multiplies their average).
+entry_point: vicreg_loss
+prelude: |
+  import torch
+  import torch.nn.functional as F
+reference: |
+  def off_diagonal(x):
+      n, m = x.shape
+      assert n == m
+      return x.flatten()[:-1].view(n - 1, n + 1)[:, 1:].flatten()
+
+  # Wrapper (ours): VICReg.forward after the projector, on one device (no all_gather).
+  def vicreg_loss(x, y, sim_coeff=25.0, std_coeff=25.0, cov_coeff=1.0):
+      batch_size, num_features = x.shape
+
+      repr_loss = F.mse_loss(x, y)
+
+      x = x - x.mean(dim=0)
+      y = y - y.mean(dim=0)
+
+      std_x = torch.sqrt(x.var(dim=0) + 0.0001)
+      std_y = torch.sqrt(y.var(dim=0) + 0.0001)
+      std_loss = torch.mean(F.relu(1 - std_x)) / 2 + torch.mean(F.relu(1 - std_y)) / 2
+
+      cov_x = (x.T @ x) / (batch_size - 1)
+      cov_y = (y.T @ y) / (batch_size - 1)
+      cov_loss = off_diagonal(cov_x).pow_(2).sum().div(
+          num_features
+      ) + off_diagonal(cov_y).pow_(2).sum().div(num_features)
+
+      loss = (
+          sim_coeff * repr_loss
+          + std_coeff * std_loss
+          + cov_coeff * cov_loss
+      )
+      return loss
+make_inputs: |
+  def make_inputs(rng):
+      n, d = int(rng.integers(3, 9)), int(rng.integers(2, 7))
+      scale = float(rng.choice([0.3, 1.0, 2.0]))
+      x = torch.tensor(rng.normal(0, scale, size=(n, d)), dtype=torch.float32)
+      y = torch.tensor(rng.normal(0, scale, size=(n, d)), dtype=torch.float32)
+      return {"args": [x, y]}
+n_cases: 10
+rtol: 1.0e-4
+atol: 1.0e-5

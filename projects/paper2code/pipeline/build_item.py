@@ -56,6 +56,17 @@ def encode(v):
     return v
 
 
+def materialize(v, ns: dict):
+    """Turn {"__fn__": "lambda ..."} markers into callables (evaluated in the prelude's namespace)."""
+    if isinstance(v, dict) and "__fn__" in v:
+        return eval(v["__fn__"], ns)
+    if isinstance(v, dict):
+        return {k: materialize(x, ns) for k, x in v.items()}
+    if isinstance(v, (list, tuple)):
+        return [materialize(x, ns) for x in v]
+    return v
+
+
 def build(spec: dict, seed: int = 0) -> dict:
     ns: dict = {}
     exec(spec.get("prelude", ""), ns)
@@ -71,7 +82,7 @@ def build(spec: dict, seed: int = 0) -> dict:
     for _ in range(spec.get("n_cases", 8)):
         inp = make_inputs(rng)
         args, kwargs = inp.get("args", []), inp.get("kwargs", {})
-        expected = ref(*args, **kwargs)
+        expected = ref(*materialize(args, ns), **materialize(kwargs, ns))
         cases.append({"args": encode(args), "kwargs": encode(kwargs), "expected": encode(expected)})
     return {
         "id": spec["id"] + (f"@seed{seed}" if seed else ""),

@@ -1,0 +1,63 @@
+id: torchdiffeq-rk4-38-step
+paper:
+  title: "Neural Ordinary Differential Equations (Chen et al., 2018); Kutta's 3/8-rule Runge-Kutta method"
+  arxiv_id: "1806.07366"
+  url: "https://arxiv.org/abs/1806.07366"
+  license: "MIT (code)"
+  field: numerical-methods
+repo:
+  url: "https://github.com/rtqichen/torchdiffeq"
+  commit: "657943acefa826ef04c025ebeb1ff5e9d60dc268"
+  path: "torchdiffeq/_impl/rk_common.py"
+  symbol: "rk4_alt_step_func"
+excerpt: |
+  The fixed-step "rk4" solver advances y' = f(t, y) from t0 to t1 = t0 + dt with Kutta's 3/8 rule, a
+  fourth-order Runge-Kutta method with Butcher tableau
+     0   |
+    1/3  |  1/3
+    2/3  | -1/3   1
+     1   |  1    -1    1
+    -----+---------------------
+         |  1/8   3/8   3/8   1/8
+  i.e. k1 = f(t0, y0), k2 = f(t0 + dt/3, y0 + dt*k1/3), k3 = f(t0 + 2dt/3, y0 + dt*(k2 - k1/3)),
+  k4 = f(t1, y0 + dt*(k1 - k2 + k3)), and the increment is dt*(k1 + 3k2 + 3k3 + k4)/8. It has a smaller error
+  constant than the classic rule for slightly more work.
+signature: "def rk4_alt_step(func, t0, dt, t1, y0, f0=None):"
+docstring: >-
+  func(t, y) returns dy/dt as a tensor shaped like y; t0, dt, t1 are scalar tensors with t1 = t0 + dt; y0 is a
+  torch tensor. If f0 is given it is f(t0, y0) and must be reused instead of evaluating func there. Return the
+  increment dy (not y1), so that y1 = y0 + dy.
+entry_point: rk4_alt_step
+prelude: |
+  import torch
+reference: |
+  _one_third = 1 / 3
+  _two_thirds = 2 / 3
+
+  def rk4_alt_step_func(func, t0, dt, t1, y0, f0=None, perturb=False):
+      k1 = f0
+      if k1 is None:
+          k1 = func(t0, y0)
+      k2 = func(t0 + dt * _one_third, y0 + dt * k1 * _one_third)
+      k3 = func(t0 + dt * _two_thirds, y0 + dt * (k2 - k1 * _one_third))
+      k4 = func(t1, y0 + dt * (k1 - k2 + k3))
+      return (k1 + 3 * (k2 + k3) + k4) * dt * 0.125
+
+  # Wrapper (ours): the step without torchdiffeq's perturb flag, whose only effect is at discontinuities.
+  def rk4_alt_step(func, t0, dt, t1, y0, f0=None):
+      return rk4_alt_step_func(func, t0, dt, t1, y0, f0=f0)
+make_inputs: |
+  def make_inputs(rng):
+      fns = ["lambda t, y: -2.0 * y + torch.sin(3.0 * t)",
+             "lambda t, y: torch.stack([y[1], -y[0]]) if y.ndim == 1 else -y",
+             "lambda t, y: y * (1.0 - y) + 0.1 * t",
+             "lambda t, y: torch.cos(t) * y ** 2"]
+      i = int(rng.integers(0, len(fns)))
+      y0 = rng.normal(0, 0.5, size=2) if i == 1 else rng.normal(0, 0.5, size=int(rng.integers(1, 4)))
+      t0, dt = float(rng.uniform(0, 2)), float(rng.choice([0.01, 0.1, 0.5]))
+      args = [{"__fn__": fns[i]}, torch.tensor(t0), torch.tensor(dt), torch.tensor(t0 + dt),
+              torch.tensor(y0, dtype=torch.float64)]
+      return {"args": args}
+n_cases: 12
+rtol: 1.0e-9
+atol: 1.0e-12

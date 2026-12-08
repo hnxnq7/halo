@@ -1,0 +1,58 @@
+id: transformer-xl-rel-shift
+paper:
+  title: "Transformer-XL: Attentive Language Models Beyond a Fixed-Length Context (Dai et al., 2019)"
+  arxiv_id: "1901.02860"
+  url: "https://arxiv.org/abs/1901.02860"
+  license: "Apache-2.0 (code)"
+  field: ml
+repo:
+  url: "https://github.com/kimiyoung/transformer-xl"
+  commit: "44781ed21dbaec88b280f74d9ae2877f52b492a5"
+  path: "pytorch/mem_transformer.py"
+  symbol: "RelMultiHeadAttn._rel_shift"
+excerpt: |
+  With relative positions, the attention score between query i and key j depends on the distance i - j. The
+  term that involves the relative position encodings is first computed for every query against every
+  relative-distance slot, giving a matrix B_tilde whose row i lists the scores for distances
+  M+L-1, M+L-2, ..., 0 (L queries, M memory positions, so M+L keys). The needed matrix B, indexed by
+  (query i, key j), is obtained by shifting row i of B_tilde to the left by L-1-i positions (Appendix B). This
+  is done without gathers: pad one column of zeros on the left, reshape the [L, M+L+1] array to
+  [M+L+1, L], drop the first row, and reshape back to [L, M+L]. Entries that wrap around come from future
+  positions and are masked out anyway.
+signature: "def rel_shift(x, zero_triu=False):"
+docstring: >-
+  x: torch tensor [qlen, klen, batch, n_head] of B_tilde scores. Return the shifted tensor of the same shape.
+  With zero_triu=True, also zero the entries above the diagonal that is offset by klen - qlen (the wrapped
+  entries).
+entry_point: rel_shift
+prelude: |
+  import torch
+reference: |
+  def _rel_shift(x, zero_triu=False):
+      zero_pad = torch.zeros((x.size(0), 1, *x.size()[2:]),
+                             device=x.device, dtype=x.dtype)
+      x_padded = torch.cat([zero_pad, x], dim=1)
+
+      x_padded = x_padded.view(x.size(1) + 1, x.size(0), *x.size()[2:])
+
+      x = x_padded[1:].view_as(x)
+
+      if zero_triu:
+          ones = torch.ones((x.size(0), x.size(1)))
+          x = x * torch.tril(ones, x.size(1) - x.size(0))[:,:,None,None]
+
+      return x
+
+  # Wrapper (ours): the method without self.
+  def rel_shift(x, zero_triu=False):
+      return _rel_shift(x, zero_triu=zero_triu)
+make_inputs: |
+  def make_inputs(rng):
+      qlen = int(rng.integers(1, 6))
+      klen = qlen + int(rng.integers(0, 5))
+      x = torch.tensor(rng.normal(size=(qlen, klen, int(rng.integers(1, 3)), int(rng.integers(1, 3)))),
+                       dtype=torch.float32)
+      return {"args": [x], "kwargs": {"zero_triu": bool(rng.random() < 0.5)}}
+n_cases: 10
+rtol: 1.0e-6
+atol: 1.0e-6

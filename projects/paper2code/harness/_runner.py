@@ -7,8 +7,10 @@ workdir = sys.argv[1]
 sys.path.insert(0, workdir)
 
 
-def decode(v):
-    # {"__ndarray__": [...], "dtype": "float64"} -> numpy array; everything else as is
+def decode(v, ns=None):
+    # arrays, tensors and {"__fn__": "lambda ..."} callables (evaluated in the candidate's namespace)
+    if isinstance(v, dict) and "__fn__" in v:
+        return eval(v["__fn__"], ns)
     if isinstance(v, dict) and "__tensor__" in v:
         import torch
         return torch.tensor(v["__tensor__"], dtype=getattr(torch, v["dtype"]))
@@ -16,9 +18,9 @@ def decode(v):
         import numpy as np
         return np.asarray(v["__ndarray__"], dtype=v.get("dtype", "float64"))
     if isinstance(v, dict):
-        return {k: decode(x) for k, x in v.items()}
+        return {k: decode(x, ns) for k, x in v.items()}
     if isinstance(v, list):
-        return [decode(x) for x in v]
+        return [decode(x, ns) for x in v]
     return v
 
 
@@ -34,9 +36,10 @@ def close(a, b, rtol, atol):
             a = a.tolist()
         return isinstance(a, (list, tuple)) and len(a) == len(b) and all(close(x, y, rtol, atol) for x, y in zip(a, b))
     if np is not None:
+        def to_np(x):  # .float() first: numpy has no bfloat16
+            return x.detach().float().cpu().numpy() if hasattr(x, "detach") else np.asarray(x, dtype=float)
         try:
-            a_arr = np.asarray(a.detach().cpu().numpy() if hasattr(a, "detach") else a, dtype=float)
-            b_arr = np.asarray(b, dtype=float)
+            a_arr, b_arr = to_np(a), to_np(b)
             return a_arr.shape == b_arr.shape and bool(np.allclose(a_arr, b_arr, rtol=rtol, atol=atol, equal_nan=True))
         except (TypeError, ValueError):
             pass
@@ -55,7 +58,8 @@ def main():
         return
     for i, case in enumerate(spec["cases"]):
         try:
-            got = fn(*decode(case.get("args", [])), **decode(case.get("kwargs", {})))
+            ns = vars(candidate)
+            got = fn(*decode(case.get("args", []), ns), **decode(case.get("kwargs", {}), ns))
             ok = close(got, decode(case["expected"]), spec["rtol"], spec["atol"])
             res["details"].append({"case": i, "ok": bool(ok)})
             res["passed"] += int(bool(ok))
