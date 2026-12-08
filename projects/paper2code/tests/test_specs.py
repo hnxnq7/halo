@@ -328,6 +328,65 @@ def f_loss_and_lambda(pred, target, timesteps, step, loss_weight=100.0, alpha=1.
     e = max(-500.0, min(500.0, (step - pivot) / tau))
     return loss, 1.0 / (1.0 + math.exp(e))
 """,
+    # Equal integer strides per section that skip the section end, and stride T // N for DDIM.
+    "iddpm-space-timesteps": """
+def spaced_steps(num_timesteps, section_counts):
+    if isinstance(section_counts, str):
+        if section_counts.startswith("ddim"):
+            n = int(section_counts[4:])
+            return sorted(set(range(0, num_timesteps, max(num_timesteps // n, 1))))
+        section_counts = [int(c) for c in section_counts.split(",")]
+    size = num_timesteps // len(section_counts)
+    out = []
+    for i, k in enumerate(section_counts):
+        stride = size / k
+        out += [i * size + int(j * stride) for j in range(k)]
+    return sorted(set(out))
+""",
+    # Floors the log variance instead of clipping it to the second entry at t = 0.
+    "iddpm-q-posterior": """
+def q_posterior(betas, x_start, x_t, t):
+    betas = np.asarray(betas, dtype=np.float64)
+    ab = np.cumprod(1.0 - betas)
+    ab_prev = np.concatenate([[1.0], ab[:-1]])
+    var = betas * (1.0 - ab_prev) / (1.0 - ab)
+    logvar = np.log(np.maximum(var, 1e-20))
+    c1 = betas * np.sqrt(ab_prev) / (1.0 - ab)
+    c2 = (1.0 - ab_prev) * np.sqrt(1.0 - betas) / (1.0 - ab)
+
+    def at(a):
+        v = th.from_numpy(a)[t].float()
+        return v.reshape(v.shape + (1,) * (x_t.dim() - 1)).expand(x_t.shape)
+
+    return at(c1) * x_start + at(c2) * x_t, at(var), at(logvar)
+""",
+    # Uses the exponent 1/p instead of 1/(p + 1) for the second guess.
+    "torchdiffeq-initial-step": """
+def select_initial_step(func, t0, y0, order, rtol, atol, f0=None):
+    rms = lambda x: x.abs().pow(2).mean().sqrt()
+    if f0 is None:
+        f0 = func(t0, y0)
+    sc = atol + y0.abs() * rtol
+    d0, d1 = rms(y0 / sc), rms(f0 / sc)
+    h0 = torch.tensor(1e-6, dtype=y0.dtype) if (d0 < 1e-5 or d1 < 1e-5) else (0.01 * d0 / d1).abs()
+    f1 = func(t0 + h0, y0 + h0 * f0)
+    d2 = (rms((f1 - f0) / sc) / h0).abs()
+    if d1 <= 1e-15 and d2 <= 1e-15:
+        h1 = torch.maximum(torch.tensor(1e-6, dtype=y0.dtype), h0 * 1e-3)
+    else:
+        h1 = (0.01 / torch.maximum(d1, d2)) ** (1.0 / order)
+    return torch.minimum(100 * h0, h1.abs()).to(t0.dtype)
+""",
+    # Lets an accepted step shrink, keeping dfactor when the ratio is below 1.
+    "torchdiffeq-step-controller": """
+def next_step(error_estimate, y0, y1, last_step, rtol, atol, safety=0.9, ifactor=10.0, dfactor=0.2, order=5):
+    tol = atol + rtol * torch.maximum(y0.abs(), y1.abs())
+    r = (error_estimate / tol).pow(2).mean().sqrt()
+    if r == 0:
+        return r, last_step * ifactor
+    factor = min(ifactor, max(safety / float(r) ** (1.0 / order), dfactor))
+    return r, last_step * factor
+""",
 }
 
 

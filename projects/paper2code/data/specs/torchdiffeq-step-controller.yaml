@@ -1,0 +1,76 @@
+id: torchdiffeq-step-controller
+paper:
+  title: Neural Ordinary Differential Equations (Chen et al., 2018), torchdiffeq solvers after Hairer, Norsett & Wanner
+  arxiv_id: '1806.07366'
+  url: https://arxiv.org/abs/1806.07366
+  license: MIT (code)
+  field: numerical-methods
+repo:
+  url: https://github.com/rtqichen/torchdiffeq
+  commit: 657943acefa826ef04c025ebeb1ff5e9d60dc268
+  path: torchdiffeq/_impl/misc.py
+  symbol: _compute_error_ratio, _optimal_step_size
+excerpt: |
+  An embedded Runge-Kutta pair estimates the local error e of a step from y0 to y1. The step is judged by the error
+  ratio r = RMS( e / (atol + rtol * max(|y0|, |y1|)) ), accepted if r <= 1. The next step size is
+    h_new = h * min(ifactor, max(safety / r^(1/p), dfactor)),
+  where p is the order used for control, safety ~ 0.9, ifactor bounds growth and dfactor bounds shrinkage. Two rules
+  refine it: if r == 0 the step simply grows by ifactor, and when the step is accepted (r < 1) it is never shrunk
+  (dfactor is replaced by 1).
+signature: 'def next_step(error_estimate, y0, y1, last_step, rtol, atol, safety=0.9, ifactor=10.0, dfactor=0.2, order=5):'
+docstring: 'error_estimate, y0, y1: float64 tensors of one shape; last_step: scalar float64 tensor. Return (error_ratio,
+  new_step) as scalar tensors.'
+entry_point: next_step
+prelude: |
+  import numpy as np
+  import torch
+reference: |
+  def _compute_error_ratio(error_estimate, rtol, atol, y0, y1, norm):
+      error_tol = atol + rtol * torch.max(y0.abs(), y1.abs())
+      return norm(error_estimate / error_tol).abs()
+
+
+  def _optimal_step_size(last_step, error_ratio, safety, ifactor, dfactor, order):
+      if error_ratio == 0:
+          return last_step * ifactor
+      if error_ratio < 1:
+          dfactor = torch.ones((), dtype=last_step.dtype, device=last_step.device)
+      error_ratio = error_ratio.type_as(last_step)
+      exponent = torch.tensor(order, dtype=last_step.dtype, device=last_step.device).reciprocal()
+      factor = torch.min(ifactor, torch.max(safety / error_ratio ** exponent, dfactor))
+      return last_step * factor
+
+  # Wrapper (ours): the controller of the adaptive solvers with the default RMS norm; the factors as tensors.
+  def next_step(error_estimate, y0, y1, last_step, rtol, atol, safety=0.9, ifactor=10.0, dfactor=0.2, order=5):
+      norm = lambda t: t.abs().pow(2).mean().sqrt()
+      r = _compute_error_ratio(error_estimate, rtol, atol, y0, y1, norm)
+      as_t = lambda v: torch.tensor(v, dtype=last_step.dtype)
+      return r, _optimal_step_size(last_step, r, as_t(safety), as_t(ifactor), as_t(dfactor), order)
+make_inputs: |
+  def make_inputs(rng):
+      n = int(rng.integers(1, 5))
+      y0 = rng.normal(size=n)
+      y1 = y0 + rng.normal(0, 0.1, size=n)
+      rtol, atol = float(rng.choice([1e-7, 1e-3])), float(rng.choice([1e-9, 1e-6]))
+      if rng.random() < 0.4:   # a ratio just under 1: accepted, but the plain formula would shrink the step
+          err = (atol + rtol * np.maximum(np.abs(y0), np.abs(y1))) * rng.uniform(0.6, 0.99) * rng.choice([-1, 1], size=n)
+      else:
+          err = rng.normal(0, 1, size=n) * float(rng.choice([0.0, 1e-9, 1e-6, 1e-4, 1e-2]))
+      f = lambda a: torch.tensor(a, dtype=torch.float64)
+      return {"args": [f(err), f(y0), f(y1), f(float(rng.uniform(0.01, 1.0))), rtol, atol],
+              "kwargs": {"order": int(rng.choice([2, 4, 5]))}}
+n_cases: 16
+rtol: 1.0e-10
+atol: 1.0e-15
+notes: The tolerance uses the larger of |y0| and |y1| elementwise, and the error ratio is the RMS of the scaled error. An
+  exactly zero error grows the step by ifactor; an accepted step (ratio < 1) may grow but never shrink; the exponent is
+  1/order.
+solution: |
+  def next_step(error_estimate, y0, y1, last_step, rtol, atol, safety=0.9, ifactor=10.0, dfactor=0.2, order=5):
+      tol = atol + rtol * torch.maximum(y0.abs(), y1.abs())
+      r = (error_estimate / tol).pow(2).mean().sqrt()
+      if r == 0:
+          return r, last_step * ifactor
+      lo = 1.0 if r < 1 else dfactor
+      factor = min(ifactor, max(safety / float(r) ** (1.0 / order), lo))
+      return r, last_step * factor
