@@ -45,7 +45,8 @@ SCORE_SEEDS = (1001, 1002)  # fresh test inputs: SFT and eval items use other se
 
 @app.function(image=sample_image, gpu="H200", volumes={"/mnt/halo": volume},
               secrets=[modal.Secret.from_name("huggingface-secret")], timeout=4 * 3600, cpu=16)
-def sample_and_score(policy: str, run_name: str, k: int, temperature: float, max_tokens: int) -> str:
+def sample_and_score(policy: str, run_name: str, k: int, temperature: float, max_tokens: int,
+                     rft_per_prompt: int = 2) -> str:
     import concurrent.futures as cf
     import json
     import sys
@@ -78,15 +79,22 @@ def sample_and_score(policy: str, run_name: str, k: int, temperature: float, max
         req = urllib.request.Request(f"{URL}/v1/chat/completions", data=body,
                                      headers={"Content-Type": "application/json"})
         with urllib.request.urlopen(req, timeout=1800) as r:
-            return [c["message"]["content"] or "" for c in json.load(r)["choices"]]
+            choices = json.load(r)["choices"]
+        # Keep the reasoning: the model thinks before it answers, and training on the answer alone teaches it to
+        # skip (or never close) its thinking, which costs more than it gains.
+        return [{"content": c["message"].get("content") or "",
+                 "reasoning_content": c["message"].get("reasoning_content") or c["message"].get("reasoning") or "",
+                 "finish": c.get("finish_reason")} for c in choices]
 
     with cf.ThreadPoolExecutor(16) as ex:
         samples = list(ex.map(lambda p: sample(p[1]), prompts))
     server.terminate()
 
     def score(args):
-        text, items = args
-        code = extract_code(text)
+        completion, items = args
+        if completion["finish"] != "stop":
+            return 0.0
+        code = extract_code(completion["content"])
         return sum(run_candidate(code, it).frac for it in items) / len(items)
 
     out_dir = Path(f"/mnt/halo/data/{run_name}")
@@ -97,16 +105,29 @@ def sample_and_score(policy: str, run_name: str, k: int, temperature: float, max
             rewards = list(ex.map(score, [(c, items) for c in completions]))
             all_rewards += rewards
             rows.append({"spec": spec_id, "prompt": messages, "rewards": rewards,
-                         "completions": [[{"role": "assistant", "content": c}] for c in completions]})
+                         "completions": [[{"role": "assistant", "content": c["content"],
+                                           "reasoning_content": c["reasoning_content"]}] for c in completions]})
     (out_dir / "grpo_all.jsonl").write_text("\n".join(json.dumps(r) for r in rows) + "\n")
     useful = [r for r in rows if max(r["rewards"]) > min(r["rewards"])]
     kept = len(useful)
     (out_dir / "grpo.jsonl").write_text("\n".join(json.dumps({k_: r[k_] for k_ in ("prompt", "completions", "rewards")})
                                                   for r in useful) + "\n")
+    # Rejection-sampled SFT rows: up to `rft_per_prompt` distinct completions per prompt that pass every test.
+    rft = []
+    for r in rows:
+        seen = set()
+        for c, reward in zip(r["completions"], r["rewards"]):
+            msg = c[0]
+            if reward == 1.0 and msg["content"] not in seen and len(msg["reasoning_content"]) + len(msg["content"]) < 20000:
+                seen.add(msg["content"])
+                rft.append({"messages": r["prompt"] + [msg], "source": f"rft:{r['spec']}"})
+                if len(seen) == rft_per_prompt:
+                    break
+    (out_dir / "rft.jsonl").write_text("\n".join(json.dumps(x) for x in rft) + "\n")
     volume.commit()
     mean = sum(all_rewards) / max(len(all_rewards), 1)
     solved = sum(1 for r in rows if max(r["rewards"]) == 1.0) / max(len(rows), 1)
-    return json.dumps({"groups": len(rows), "groups_with_signal": kept, "mean_reward": round(mean, 4),
+    return json.dumps({"groups": len(rows), "groups_with_signal": kept, "rft_rows": len(rft), "mean_reward": round(mean, 4),
                        "frac_prompts_with_a_full_pass": round(solved, 4)})
 
 
@@ -149,7 +170,7 @@ def run_all(policy: str, run_name: str, k: int, temperature: float, max_tokens: 
 
 
 @app.local_entrypoint()
-def main(policy: str = "/mnt/halo/checkpoints/sft-v1/merged", run_name: str = "grpo-v1", k: int = 8,
+def main(policy: str = "thinkingmachines/Inkling-2-Mini", run_name: str = "grpo-v1", k: int = 8,
          temperature: float = 1.0, max_tokens: int = 6144, learning_rate: float = 2e-5, epochs: float = 2.0,
          only_sample: bool = False, skip_sample: bool = False) -> None:
     print(run_all.spawn(policy, run_name, k, temperature, max_tokens, learning_rate, epochs, only_sample,
