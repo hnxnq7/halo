@@ -60,6 +60,24 @@ def build_data(run_name: str, general_rows: int, general_frac: float) -> str:
     return stats
 
 
+def _merge_latest_adapter(out: Path) -> str:
+    import subprocess
+
+    adapters = sorted(out.glob("checkpoint-*"), key=lambda p: int(p.name.split("-")[1]))
+    adapter = adapters[-1] if adapters else out
+    merged = out / "merged"
+    subprocess.run(["halo", "run", "merge-peft-adapters", "--adapter_dir", str(adapter), "--output_dir", str(merged)],
+                   check=True, cwd="/workspace")
+    volume.commit()
+    return f"adapter: {adapter}\nmerged: {merged}"
+
+
+@app.function(image=image, gpu="H200", volumes={"/mnt/halo": volume},
+              secrets=[modal.Secret.from_name("huggingface-secret")], timeout=2 * 3600)
+def merge_only(run_name: str) -> str:
+    return _merge_latest_adapter(Path(f"/mnt/halo/checkpoints/{run_name}"))
+
+
 @app.function(image=image, gpu="H200", volumes={"/mnt/halo": volume},
               secrets=[modal.Secret.from_name("huggingface-secret")], timeout=6 * 3600)
 def train_and_merge(run_name: str, epochs: float, learning_rate: float, grad_accum: int, lora_r: int) -> str:
@@ -90,13 +108,7 @@ def train_and_merge(run_name: str, epochs: float, learning_rate: float, grad_acc
     if result.returncode != 0:
         return f"training failed with return code {result.returncode}"
 
-    adapters = sorted(out.glob("checkpoint-*"), key=lambda p: int(p.name.split("-")[1]))
-    adapter = adapters[-1] if adapters else out
-    merged = out / "merged"
-    subprocess.run(["halo", "run", "merge-peft-adapters", "--adapter_dir", str(adapter), "--output_dir", str(merged)],
-                   check=True)
-    volume.commit()
-    return f"adapter: {adapter}\nmerged: {merged}"
+    return _merge_latest_adapter(out)
 
 
 @app.function(image=modal.Image.debian_slim(python_version="3.12"), timeout=24 * 3600)
@@ -110,7 +122,11 @@ def run_all(run_name: str, epochs: float, learning_rate: float, grad_accum: int,
 
 @app.local_entrypoint()
 def main(run_name: str = "sft-v1", epochs: float = 3.0, learning_rate: float = 1e-4, grad_accum: int = 4,
-         lora_r: int = 32, general_rows: int = 3000, general_frac: float = 0.3, skip_data: bool = False) -> None:
+         lora_r: int = 32, general_rows: int = 3000, general_frac: float = 0.3, skip_data: bool = False,
+         merge: bool = False) -> None:
+    if merge:  # only merge the run's latest adapter (after a run whose merge step did not finish)
+        print(merge_only.spawn(run_name))
+        return
     print(run_all.spawn(run_name, epochs, learning_rate, grad_accum, lora_r, general_rows, general_frac, skip_data))
     print(f"\nnext: modal run projects/paper2code/launch/serve_eval.py "
           f"--model /mnt/halo/checkpoints/{run_name}/merged --served-name {run_name}")
