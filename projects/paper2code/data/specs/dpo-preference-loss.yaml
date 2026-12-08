@@ -1,0 +1,72 @@
+id: dpo-preference-loss
+paper:
+  title: "Direct Preference Optimization: Your Language Model is Secretly a Reward Model (Rafailov et al., 2023)"
+  arxiv_id: "2305.18290"
+  url: "https://arxiv.org/abs/2305.18290"
+  license: "Apache-2.0 (code)"
+  field: ml
+repo:
+  url: "https://github.com/eric-mitchell/direct-preference-optimization"
+  commit: "f8b8c0f49dc92a430bae41585f9d467d3618fe2f"
+  path: "trainers.py"
+  symbol: "preference_loss"
+excerpt: |
+  DPO trains a policy pi_theta directly on preference pairs (x, y_w, y_l), where y_w is preferred over y_l,
+  against a frozen reference policy pi_ref. With
+    h = [log pi_theta(y_w|x) - log pi_theta(y_l|x)] - [log pi_ref(y_w|x) - log pi_ref(y_l|x)],
+  the per-example DPO loss is  L = -log sigma(beta * h).
+  The implicit reward of a response is r(x, y) = beta * (log pi_theta(y|x) - log pi_ref(y|x)).
+  Variants: conservative DPO assumes labels are flipped with probability eps and uses
+    L = -(1 - eps) * log sigma(beta * h) - eps * log sigma(-beta * h);
+  IPO replaces the logistic loss with the squared loss  L = (h - 1/(2*beta))^2.
+  In the reference-free setting the reference log-ratio term is treated as 0.
+signature: |
+  def preference_loss(policy_chosen_logps, policy_rejected_logps, reference_chosen_logps,
+                      reference_rejected_logps, beta, label_smoothing=0.0, ipo=False, reference_free=False):
+docstring: >-
+  Inputs are 1-D torch tensors of summed log-probabilities, shape (batch,). label_smoothing is eps; ipo selects
+  the IPO loss. Return a tuple (losses, chosen_rewards, rejected_rewards), each of shape (batch,), where the
+  rewards are the implicit rewards of the chosen and rejected responses (no gradient).
+entry_point: preference_loss
+prelude: |
+  import torch
+  import torch.nn.functional as F
+reference: |
+  def preference_loss(policy_chosen_logps: torch.FloatTensor,
+                      policy_rejected_logps: torch.FloatTensor,
+                      reference_chosen_logps: torch.FloatTensor,
+                      reference_rejected_logps: torch.FloatTensor,
+                      beta: float,
+                      label_smoothing: float = 0.0,
+                      ipo: bool = False,
+                      reference_free: bool = False):
+      pi_logratios = policy_chosen_logps - policy_rejected_logps
+      ref_logratios = reference_chosen_logps - reference_rejected_logps
+
+      if reference_free:
+          ref_logratios = 0
+
+      logits = pi_logratios - ref_logratios  # also known as h_{\pi_\theta}^{y_w,y_l}
+
+      if ipo:
+          losses = (logits - 1/(2 * beta)) ** 2  # Eq. 17 of https://arxiv.org/pdf/2310.12036v2.pdf
+      else:
+          # Eq. 3 https://ericmitchell.ai/cdpo.pdf; label_smoothing=0 gives original DPO (Eq. 7 of https://arxiv.org/pdf/2305.18290.pdf)
+          losses = -F.logsigmoid(beta * logits) * (1 - label_smoothing) - F.logsigmoid(-beta * logits) * label_smoothing
+
+      chosen_rewards = beta * (policy_chosen_logps - reference_chosen_logps).detach()
+      rejected_rewards = beta * (policy_rejected_logps - reference_rejected_logps).detach()
+
+      return losses, chosen_rewards, rejected_rewards
+make_inputs: |
+  def make_inputs(rng):
+      n = int(rng.integers(1, 9))
+      t = lambda: torch.tensor(rng.normal(-40.0, 15.0, size=n), dtype=torch.float32)
+      kwargs = {"beta": float(rng.choice([0.05, 0.1, 0.5])),
+                "label_smoothing": float(rng.choice([0.0, 0.0, 0.2])),
+                "ipo": bool(rng.random() < 0.3),
+                "reference_free": bool(rng.random() < 0.2)}
+      return {"args": [t(), t(), t(), t()], "kwargs": kwargs}
+n_cases: 20
+rtol: 1.0e-5
+atol: 1.0e-5

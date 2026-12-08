@@ -1,0 +1,39 @@
+id: alibi-slopes
+paper:
+  title: "Train Short, Test Long: Attention with Linear Biases Enables Input Length Extrapolation (Press et al., 2022)"
+  arxiv_id: "2108.12409"
+  url: "https://arxiv.org/abs/2108.12409"
+  license: "MIT (code)"
+  field: ml
+repo:
+  url: "https://github.com/ofirpress/attention_with_linear_biases"
+  commit: "4b92f28a005ead2567abe2359f633e73e08f3833"
+  path: "fairseq/models/transformer.py"
+  symbol: "get_slopes"
+excerpt: |
+  ALiBi adds no positional embeddings. Instead each attention head adds a static, head-specific penalty to its
+  query-key scores that grows linearly with distance: score(i, j) = q_i . k_j + m * (j - i) for j <= i, where m
+  is a fixed slope per head. For a model with n heads the slopes form a geometric sequence that starts at
+  2^(-8/n) and has ratio 2^(-8/n). For example, with 8 heads the slopes are 1/2, 1/4, ..., 1/256.
+signature: "def get_slopes(n):"
+docstring: "Return the list of n ALiBi head slopes (Python floats), for n a power of two."
+entry_point: get_slopes
+prelude: "import math"
+reference: |
+  def get_slopes(n):
+      def get_slopes_power_of_2(n):
+          start = (2**(-2**-(math.log2(n)-3)))
+          ratio = start
+          return [start*ratio**i for i in range(n)]
+
+      if math.log2(n).is_integer():
+          return get_slopes_power_of_2(n)
+      else:
+          closest_power_of_2 = 2**math.floor(math.log2(n))
+          return get_slopes_power_of_2(closest_power_of_2) + get_slopes(2*closest_power_of_2)[0::2][:n-closest_power_of_2]
+make_inputs: |
+  def make_inputs(rng):
+      return {"args": [int(2 ** rng.integers(0, 8))]}
+n_cases: 6
+rtol: 1.0e-9
+atol: 1.0e-12

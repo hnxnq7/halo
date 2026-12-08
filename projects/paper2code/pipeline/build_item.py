@@ -44,8 +44,9 @@ def encode(v):
         np = None
     if np is not None and isinstance(v, np.ndarray):
         return {"__ndarray__": v.tolist(), "dtype": str(v.dtype)}
-    if hasattr(v, "detach"):  # torch tensor
-        return encode(v.detach().cpu().numpy())
+    if hasattr(v, "detach"):  # torch tensor: decoded back to a tensor, so torch code receives torch inputs
+        t = v.detach().cpu()
+        return {"__tensor__": t.tolist(), "dtype": str(t.dtype).removeprefix("torch.")}
     if np is not None and isinstance(v, np.generic):
         return v.item()
     if isinstance(v, dict):

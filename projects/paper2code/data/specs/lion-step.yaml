@@ -1,0 +1,84 @@
+id: lion-step
+paper:
+  title: "Symbolic Discovery of Optimization Algorithms (Chen et al., 2023)"
+  arxiv_id: "2302.06675"
+  url: "https://arxiv.org/abs/2302.06675"
+  license: "Apache-2.0 (code)"
+  field: ml
+repo:
+  url: "https://github.com/google/automl"
+  commit: "6a54c8741e7c3265d4547c4f35f47a0391122dc5"
+  path: "lion/lion_pytorch.py"
+  symbol: "Lion.step"
+excerpt: |
+  Lion (EvoLved Sign Momentum) keeps one momentum buffer m. Given parameters theta, gradient g, learning rate
+  eta, coefficients beta1, beta2 and decoupled weight decay lambda, one step is:
+    c     = beta1 * m + (1 - beta1) * g             # interpolate momentum and gradient
+    theta = theta - eta * (sign(c) + lambda * theta) # sign update plus decoupled weight decay
+    m     = beta2 * m + (1 - beta2) * g             # then update the momentum
+  The update has the same magnitude in every coordinate because of the sign.
+signature: |
+  def lion_step(param, grad, exp_avg, lr=1e-4, betas=(0.9, 0.99), weight_decay=0.0):
+docstring: >-
+  One Lion step on a single parameter tensor. param, grad and exp_avg (the momentum m) are torch tensors of the
+  same shape. Return (new_param, new_exp_avg) as new tensors; do not rely on the inputs being modified in place.
+entry_point: lion_step
+prelude: |
+  import torch
+  from torch.optim.optimizer import Optimizer
+reference: |
+  class Lion(Optimizer):
+    def __init__(self, params, lr=1e-4, betas=(0.9, 0.99), weight_decay=0.0):
+      defaults = dict(lr=lr, betas=betas, weight_decay=weight_decay)
+      super().__init__(params, defaults)
+
+    @torch.no_grad()
+    def step(self, closure=None):
+      loss = None
+      for group in self.param_groups:
+        for p in group['params']:
+          if p.grad is None:
+            continue
+
+          # Perform stepweight decay
+          p.data.mul_(1 - group['lr'] * group['weight_decay'])
+
+          grad = p.grad
+          state = self.state[p]
+          # State initialization
+          if len(state) == 0:
+            # Exponential moving average of gradient values
+            state['exp_avg'] = torch.zeros_like(p)
+
+          exp_avg = state['exp_avg']
+          beta1, beta2 = group['betas']
+
+          # Weight update
+          update = exp_avg * beta1 + grad * (1 - beta1)
+
+          p.add_(update.sign_(), alpha=-group['lr'])
+
+          # Decay the momentum running average coefficient
+          exp_avg.mul_(beta2).add_(grad, alpha=1 - beta2)
+
+      return loss
+
+  # Wrapper (ours): run the authors' optimizer for one step from a given momentum state.
+  def lion_step(param, grad, exp_avg, lr=1e-4, betas=(0.9, 0.99), weight_decay=0.0):
+      p = torch.nn.Parameter(param.clone())
+      p.grad = grad.clone()
+      opt = Lion([p], lr=lr, betas=tuple(betas), weight_decay=weight_decay)
+      opt.state[p]['exp_avg'] = exp_avg.clone()
+      opt.step()
+      return p.detach().clone(), opt.state[p]['exp_avg'].clone()
+make_inputs: |
+  def make_inputs(rng):
+      shape = tuple(int(s) for s in rng.integers(1, 5, size=int(rng.integers(1, 3))))
+      t = lambda scale: torch.tensor(rng.normal(0.0, scale, size=shape), dtype=torch.float32)
+      kwargs = {"lr": float(rng.choice([1e-4, 3e-3, 0.1])),
+                "betas": [float(rng.choice([0.9, 0.95])), float(rng.choice([0.98, 0.99]))],
+                "weight_decay": float(rng.choice([0.0, 0.1, 1.0]))}
+      return {"args": [t(1.0), t(0.5), t(0.2)], "kwargs": kwargs}
+n_cases: 20
+rtol: 1.0e-5
+atol: 1.0e-6

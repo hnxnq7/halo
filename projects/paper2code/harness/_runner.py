@@ -9,6 +9,9 @@ sys.path.insert(0, workdir)
 
 def decode(v):
     # {"__ndarray__": [...], "dtype": "float64"} -> numpy array; everything else as is
+    if isinstance(v, dict) and "__tensor__" in v:
+        import torch
+        return torch.tensor(v["__tensor__"], dtype=getattr(torch, v["dtype"]))
     if isinstance(v, dict) and "__ndarray__" in v:
         import numpy as np
         return np.asarray(v["__ndarray__"], dtype=v.get("dtype", "float64"))
