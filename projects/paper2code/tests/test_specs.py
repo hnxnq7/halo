@@ -194,6 +194,140 @@ def cqr_intervals(cal_lower, cal_upper, cal_labels, val_lower, val_upper, alpha)
     qhat = np.quantile(scores, 1 - alpha)
     return qhat, [val_lower - qhat, val_upper + qhat]
 """,
+    # Subtracts gamma/beta after scaling by beta instead of before.
+    "simpo-loss": """
+def simpo_loss(policy_chosen_logps, policy_rejected_logps, beta=2.0, gamma_beta_ratio=0.5, label_smoothing=0.0,
+               loss_type="sigmoid"):
+    logits = beta * (policy_chosen_logps - policy_rejected_logps) - gamma_beta_ratio
+    if loss_type == "hinge":
+        losses = torch.relu(1 - logits)
+    else:
+        losses = -(1 - label_smoothing) * F.logsigmoid(logits) - label_smoothing * F.logsigmoid(-logits)
+    return losses, beta * policy_chosen_logps.detach(), beta * policy_rejected_logps.detach()
+""",
+    # Uses the difference of average log-probs as the log odds ratio, dropping the log(1 - P) terms.
+    "orpo-loss": """
+def orpo_loss(pos_nll, pos_avg_logp, neg_avg_logp, alpha=0.1):
+    log_odds = pos_avg_logp - neg_avg_logp
+    return torch.mean(pos_nll - alpha * torch.nn.functional.logsigmoid(log_odds))
+""",
+    # Always divides by the group std, ignoring the Dr. GRPO switch.
+    "drgrpo-advantages": """
+def mc_advantages(rewards, num_samples, critic_type):
+    r = rewards.sum(-1).view(-1, num_samples)
+    adv = r - r.mean(dim=1, keepdim=True)
+    return (adv / (r.std(dim=1, keepdim=True) + 1e-8)).reshape(-1)
+""",
+    # Masks with done_t instead of done_{t+1}, cutting the bootstrap one step early.
+    "ppo-gae": """
+def gae(rewards, values, dones, last_values, last_dones, gamma, lam):
+    T = rewards.shape[0]
+    adv = np.zeros_like(rewards)
+    running = 0.0
+    for t in range(T - 1, -1, -1):
+        next_values = last_values if t == T - 1 else values[t + 1]
+        not_done = 1.0 - dones[t]
+        delta = rewards[t] + gamma * next_values * not_done - values[t]
+        running = delta + gamma * lam * not_done * running
+        adv[t] = running
+    return adv, adv + values
+""",
+    # Uses the raw min/max without forcing 0 into the range.
+    "gptq-minmax-quantizer": """
+def gptq_quantize_weight(w, bits, sym):
+    maxq = 2 ** bits - 1
+    xmin, xmax = w.min(1).values, w.max(1).values
+    if sym:
+        xmax = torch.maximum(xmin.abs(), xmax)
+        xmin = -xmax
+    scale = ((xmax - xmin) / maxq).clamp(min=1e-8)
+    zero = torch.full_like(scale, (maxq + 1) / 2) if sym else torch.round(-xmin / scale)
+    scale, zero = scale[:, None], zero[:, None]
+    q = torch.clamp(torch.round(w / scale) + zero, 0, maxq)
+    return scale * (q - zero), scale, zero
+""",
+    # Forces 0 into each group's range, as GPTQ does.
+    "awq-pseudo-quantize": """
+def pseudo_quantize(w, n_bit=4, q_group_size=128):
+    rows = w.shape[0]
+    g = w.reshape(-1, q_group_size) if q_group_size > 0 else w
+    max_int = 2 ** n_bit - 1
+    mx = torch.maximum(g.amax(1, keepdim=True), torch.zeros(1))
+    mn = torch.minimum(g.amin(1, keepdim=True), torch.zeros(1))
+    scales = (mx - mn).clamp(min=1e-5) / max_int
+    zeros = (-torch.round(mn / scales)).clamp(0, max_int)
+    wq = (torch.clamp(torch.round(g / scales) + zeros, 0, max_int) - zeros) * scales
+    return wq.reshape(w.shape), scales.view(rows, -1), zeros.view(rows, -1)
+""",
+    # Takes each layer's global max |W| instead of the per-column max.
+    "smoothquant-scales": """
+def smooth_ln_fcs(ln_weight, ln_bias, fc_weights, act_scales, alpha=0.5):
+    w_max = torch.stack([w.abs().amax(dim=1).max() * torch.ones_like(act_scales) for w in fc_weights]).amax(0).clamp(min=1e-5)
+    scales = (act_scales.pow(alpha) / w_max.pow(1 - alpha)).clamp(min=1e-5)
+    return scales, ln_weight / scales, ln_bias / scales, [w * scales[None, :] for w in fc_weights]
+""",
+    # Shifts sigma by sigma_min in c_in and in c_out's denominator too.
+    "consistency-scalings": """
+def cm_scalings_and_sigmas(sigma, n, sigma_min=0.002, sigma_max=80.0, sigma_data=0.5, rho=7.0, boundary=True):
+    s = sigma - sigma_min if boundary else sigma
+    norm = (s ** 2 + sigma_data ** 2) ** 0.5
+    c_skip = sigma_data ** 2 / norm ** 2
+    c_out = s * sigma_data / norm
+    c_in = 1 / norm
+    ramp = th.linspace(0, 1, n)
+    hi, lo = sigma_max ** (1 / rho), sigma_min ** (1 / rho)
+    return c_skip, c_out, c_in, th.cat([(hi + ramp * (lo - hi)) ** rho, th.zeros(1)])
+""",
+    # Uses lgamma(x) instead of lgamma(x + 1) for the factorial term.
+    "scvi-nb-loglik": """
+def log_nb_positive(x, mu, theta, eps=1e-8):
+    log_theta_rate = torch.log(theta + eps) - torch.log(theta + mu + eps)
+    log_mu_rate = torch.log(mu + eps) - torch.log(theta + mu + eps)
+    return theta * log_theta_rate + x * log_mu_rate + torch.lgamma(x + theta) - torch.lgamma(theta) - torch.lgamma(x)
+""",
+    # Treats a zero count as a structural zero only, ignoring the NB zero mass.
+    "scvi-zinb-loglik": """
+def log_zinb_positive(x, mu, theta, pi, eps=1e-8):
+    if theta.dim() == 1:
+        theta = theta[None, :]
+    log_theta_rate = -torch.log1p(mu / (theta + eps))
+    log_mu_rate = -torch.log1p(theta / (mu + eps))
+    log_rho = -F.softplus(-pi)
+    log_1m_rho = -pi - F.softplus(-pi)
+    nb = theta * log_theta_rate + x * log_mu_rate + torch.lgamma(x + theta) - torch.lgamma(theta) - torch.lgamma(x + 1)
+    return torch.where(x < eps, log_rho, log_1m_rho + nb)
+""",
+    # Tunes lambda from the raw labeled covariance and unlabeled-only variance, without the factor 2.
+    "ppi-mean-estimate": """
+def ppi_mean(Y, Yhat, Yhat_unlabeled, lam=None):
+    n, N = len(Y), len(Yhat_unlabeled)
+    if lam is None:
+        cov = np.mean((Y - Y.mean()) * (Yhat - Yhat.mean()))
+        var = np.var(Yhat_unlabeled, ddof=1)
+        lam = float(np.clip(cov / ((1 + n / N) * var), 0, 1))
+    return np.array([lam * Yhat_unlabeled.mean() + (Y - lam * Yhat).mean()])
+""",
+    # Drops the n/(n+1) and B/(n+1) finite-sample adjustment.
+    "conformal-risk-control-lhat": """
+def get_lhat(calib_loss_table, lambdas, alpha, B=1):
+    rhat = calib_loss_table.mean(axis=0)
+    first_bad = int(np.argmax(rhat >= alpha))
+    return lambdas[max(first_bad - 1, 0)]
+""",
+    # Normalizes the spectrum weight by the max over the whole batch.
+    "focal-log-frequency-loss": """
+def f_loss_and_lambda(pred, target, timesteps, step, loss_weight=100.0, alpha=1.0, t_eps=0.05, pivot=200000, tau=20000.0):
+    fp = torch.fft.fft2(pred.float(), norm="ortho")
+    ft = torch.fft.fft2(target.float(), norm="ortho")
+    diff = fp - ft
+    d = torch.sqrt(diff.real ** 2 + diff.imag ** 2 + 1e-8) ** alpha
+    w = (d / (d.max() + 1e-8)).clamp(0.0, 1.0).detach()
+    one_minus_t = (1.0 - timesteps).clamp_min(t_eps)
+    t_weight = (1.0 / (one_minus_t ** 2 + 1e-8)).mean()
+    loss = (w * torch.log1p(d)).mean() * t_weight * loss_weight
+    e = max(-500.0, min(500.0, (step - pivot) / tau))
+    return loss, 1.0 / (1.0 + math.exp(e))
+""",
 }
 
 

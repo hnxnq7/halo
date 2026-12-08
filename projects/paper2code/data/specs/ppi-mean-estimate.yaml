@@ -1,0 +1,123 @@
+id: ppi-mean-estimate
+paper:
+  title: Prediction-Powered Inference (Angelopoulos et al., 2023); PPI++ power tuning (Angelopoulos, Duchi & Zrnic, 2023)
+  arxiv_id: '2311.01453'
+  url: https://arxiv.org/abs/2311.01453
+  license: MIT (code)
+  field: statistics
+repo:
+  url: https://github.com/aangelopoulos/ppi_py
+  commit: 3d1f0c668444907b39bd045cb9dd38e479ce7dd6
+  path: ppi_py/ppi.py
+  symbol: ppi_mean_pointestimate, _calc_lam_glm
+excerpt: |
+  Prediction-powered inference estimates a mean from n labeled pairs (Y_i, Yhat_i) and N unlabeled predictions
+  Yhat~_j. With a tuning parameter lambda, the point estimate is
+    theta_hat = lambda * mean(Yhat~) + mean(Y - lambda * Yhat),
+  which is unbiased for any lambda: lambda = 1 is plain PPI, lambda = 0 the classical mean. PPI++ picks the lambda that
+  minimizes the variance. For a scalar mean: compute the lambda = 1 estimate theta_1, gradients g_i = Y_i - theta_1 and
+  ghat_i = Yhat_i - theta_1 on the labeled data and ghat~_j = Yhat~_j - theta_1 on the unlabeled data, then
+    lambda* = 2 * Cov_n(g, ghat) / ( 2 * (1 + n/N) * Var(ghat U ghat~) ),
+  with Cov_n the 1/n (population) covariance of the labeled pairs and Var the sample variance (1/(m-1)) of all the
+  predicted gradients pooled; clip lambda* to [0, 1]. The tuned estimate is theta_hat at lambda*.
+signature: 'def ppi_mean(Y, Yhat, Yhat_unlabeled, lam=None):'
+docstring: 1-D numpy arrays. lam None means tune it as described; otherwise use the given value. Return the point estimate
+  as a numpy array of shape (1,).
+entry_point: ppi_mean
+prelude: |
+  import numpy as np
+reference: |
+  def reshape_to_2d(x):
+      return x.reshape(-1, 1) if len(x.shape) == 1 else x.copy()
+
+
+  def _calc_lam_glm(grads, grads_hat, grads_hat_unlabeled, inv_hessian, coord=None, clip=False, optim_mode="overall"):
+      grads = reshape_to_2d(grads)
+      grads_hat = reshape_to_2d(grads_hat)
+      grads_hat_unlabeled = reshape_to_2d(grads_hat_unlabeled)
+      n = grads.shape[0]
+      N = grads_hat_unlabeled.shape[0]
+      d = inv_hessian.shape[0]
+      grads_cent = grads - grads.mean(axis=0)
+      grad_hat_cent = grads_hat - grads_hat.mean(axis=0)
+      cov_grads = (1 / n) * (
+          grads_cent.T @ grad_hat_cent + grad_hat_cent.T @ grads_cent
+      )
+      var_grads_hat = np.cov(
+          np.concatenate([grads_hat, grads_hat_unlabeled], axis=0).T
+      )
+      var_grads_hat = var_grads_hat.reshape(d, d)
+      vhat = inv_hessian if coord is None else inv_hessian[coord, :]
+      num = (
+          np.trace(vhat @ cov_grads @ vhat)
+          if coord is None
+          else vhat @ cov_grads @ vhat
+      )
+      denom = (
+          2 * (1 + (n / N)) * np.trace(vhat @ var_grads_hat @ vhat)
+          if coord is None
+          else 2 * (1 + (n / N)) * vhat @ var_grads_hat @ vhat
+      )
+      lam = num / denom
+      lam = lam.item()
+      if clip:
+          lam = np.clip(lam, 0, 1)
+      return lam
+
+
+  # Wrapper (ours): ppi_mean_pointestimate for unweighted data, optim_mode="overall".
+  def ppi_mean(Y, Yhat, Yhat_unlabeled, lam=None):
+      Y = reshape_to_2d(Y)
+      Yhat = reshape_to_2d(Yhat)
+      Yhat_unlabeled = reshape_to_2d(Yhat_unlabeled)
+      n = Y.shape[0]
+      N = Yhat_unlabeled.shape[0]
+      d = Yhat.shape[1]
+      w = np.ones((n, 1))
+      w_unlabeled = np.ones((N, 1))
+      if lam is None:
+          ppi_pointest = (w_unlabeled * Yhat_unlabeled).mean(0) + (
+              w * (Y - Yhat)
+          ).mean(0)
+          grads = w * (Y - ppi_pointest)
+          grads_hat = w * (Yhat - ppi_pointest)
+          grads_hat_unlabeled = w_unlabeled * (Yhat_unlabeled - ppi_pointest)
+          inv_hessian = np.eye(d)
+          lam = _calc_lam_glm(
+              grads,
+              grads_hat,
+              grads_hat_unlabeled,
+              inv_hessian,
+              coord=None,
+              clip=True,
+          )
+          return ppi_mean(Y.reshape(-1), Yhat.reshape(-1), Yhat_unlabeled.reshape(-1), lam=lam)
+      return (w_unlabeled * lam * Yhat_unlabeled).mean(axis=0) + (
+          w * (Y - lam * Yhat)
+      ).mean(axis=0).reshape(-1)
+make_inputs: |
+  def make_inputs(rng):
+      n, N = int(rng.integers(5, 40)), int(rng.integers(20, 200))
+      noise = float(rng.choice([0.2, 1.0, 3.0]))
+      Y = rng.normal(1.0, 1.0, size=n)
+      Yhat = Y + rng.normal(0.3, noise, size=n)
+      Yu = rng.normal(1.0, 1.0, size=N) + rng.normal(0.3, noise, size=N)
+      lam = None if rng.random() < 0.6 else float(rng.choice([0.0, 0.5, 1.0]))
+      return {"args": [Y, Yhat, Yu], "kwargs": {"lam": lam}}
+n_cases: 14
+rtol: 1.0e-08
+atol: 1.0e-10
+notes: 'The estimate stays unbiased for any lambda because the same lambda multiplies the unlabeled mean and the labeled
+  correction. Tuning: center at the lambda = 1 estimate, use the 1/n covariance between labeled gradients and predicted
+  gradients (symmetrized, so 2 Cov), the sample variance of all predicted gradients pooled, the factor 2(1 + n/N) in the
+  denominator, and clip to [0, 1].'
+solution: |
+  def ppi_mean(Y, Yhat, Yhat_unlabeled, lam=None):
+      n, N = len(Y), len(Yhat_unlabeled)
+      if lam is None:
+          theta1 = Yhat_unlabeled.mean() + (Y - Yhat).mean()
+          g, gh, ghu = Y - theta1, Yhat - theta1, Yhat_unlabeled - theta1
+          cov = 2 * np.mean((g - g.mean()) * (gh - gh.mean()))
+          var = np.var(np.concatenate([gh, ghu]), ddof=1)
+          lam = float(np.clip(cov / (2 * (1 + n / N) * var), 0, 1))
+      return np.array([lam * Yhat_unlabeled.mean() + (Y - lam * Yhat).mean()])

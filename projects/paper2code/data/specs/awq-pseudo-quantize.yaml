@@ -1,0 +1,80 @@
+id: awq-pseudo-quantize
+paper:
+  title: 'AWQ: Activation-aware Weight Quantization for LLM Compression and Acceleration (Lin et al., 2024)'
+  arxiv_id: '2306.00978'
+  url: https://arxiv.org/abs/2306.00978
+  license: MIT (code)
+  field: ml
+repo:
+  url: https://github.com/mit-han-lab/llm-awq
+  commit: d6e797a42b9ef7778de8ee2352116e0f48a78d61
+  path: awq/quantize/quantizer.py
+  symbol: pseudo_quantize_tensor (zero_point=True)
+excerpt: |
+  AWQ simulates group-wise asymmetric integer quantization of a weight matrix: the last dimension is split into
+  groups of g consecutive values (g = -1 means one group per row). For each group with min m and max M and N bits,
+    scale = max(M - m, 1e-5) / (2^N - 1),     zero = clamp(-round(m / scale), 0, 2^N - 1),
+  and every value is replaced by (clamp(round(w / scale) + zero, 0, 2^N - 1) - zero) * scale. The output has the
+  weight's original shape; the scales and zero points are reported per (row, group).
+signature: 'def pseudo_quantize(w, n_bit=4, q_group_size=128):'
+docstring: 'w: float tensor [rows, cols] with cols divisible by q_group_size (or q_group_size = -1). Return (w_q, scales,
+  zeros), the latter two shaped [rows, n_groups].'
+entry_point: pseudo_quantize
+prelude: |
+  import numpy as np
+  import torch
+reference: |
+  def pseudo_quantize_tensor(
+      w, n_bit=8, zero_point=True, q_group_size=-1, inplace=False, get_scale_zp=False
+  ):
+      org_w_shape = w.shape
+      if q_group_size > 0:
+          assert org_w_shape[-1] % q_group_size == 0
+          w = w.reshape(-1, q_group_size)
+      assert w.dim() == 2
+      if zero_point:
+          max_val = w.amax(dim=1, keepdim=True)
+          min_val = w.amin(dim=1, keepdim=True)
+          max_int = 2**n_bit - 1
+          min_int = 0
+          scales = (max_val - min_val).clamp(min=1e-5) / max_int
+          zeros = (-torch.round(min_val / scales)).clamp_(min_int, max_int)
+
+      w = (
+          torch.clamp(torch.round(w / scales) + zeros, min_int, max_int) - zeros
+      ) * scales
+
+      w = w.reshape(org_w_shape)
+
+      if get_scale_zp:
+          return w, scales.view(w.shape[0], -1), zeros.view(w.shape[0], -1)
+      else:
+          return w
+
+  # Wrapper (ours): the zero-point path that AWQ uses, returning the scales and zero points too.
+  def pseudo_quantize(w, n_bit=4, q_group_size=128):
+      return pseudo_quantize_tensor(w, n_bit=n_bit, zero_point=True, q_group_size=q_group_size, get_scale_zp=True)
+make_inputs: |
+  def make_inputs(rng):
+      g = int(rng.choice([2, 4, 8, -1]))
+      rows, cols = int(rng.integers(1, 4)), (abs(g) if g > 0 else 1) * int(rng.integers(1, 4)) * (1 if g > 0 else 6)
+      w = rng.normal(0, 0.05, size=(rows, cols))
+      if rng.random() < 0.3:
+          w = np.abs(w) + 0.01         # an all-positive matrix: the zero point clamps at 0
+      return {"args": [torch.tensor(w, dtype=torch.float32)], "kwargs": {"n_bit": int(rng.choice([3, 4, 8])), "q_group_size": g}}
+n_cases: 14
+rtol: 1.0e-05
+atol: 1.0e-07
+notes: Groups are consecutive runs of q_group_size along each row (reshape to [-1, g]). Unlike GPTQ's range, the group's
+  own min and max are used, without forcing 0 inside; the zero point is -round(min/scale) clamped to [0, 2^N - 1], and the
+  range is floored at 1e-5 before dividing.
+solution: |
+  def pseudo_quantize(w, n_bit=4, q_group_size=128):
+      rows = w.shape[0]
+      g = w.reshape(-1, q_group_size) if q_group_size > 0 else w
+      max_int = 2 ** n_bit - 1
+      mx, mn = g.amax(1, keepdim=True), g.amin(1, keepdim=True)
+      scales = (mx - mn).clamp(min=1e-5) / max_int
+      zeros = (-torch.round(mn / scales)).clamp(0, max_int)
+      wq = (torch.clamp(torch.round(g / scales) + zeros, 0, max_int) - zeros) * scales
+      return wq.reshape(w.shape), scales.view(rows, -1), zeros.view(rows, -1)
