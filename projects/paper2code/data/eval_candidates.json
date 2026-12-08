@@ -1,0 +1,62 @@
+[
+ {
+  "arxiv": "2612.03900",
+  "title": "DiffusionPOND: Scalable and Online Reinforcement Learning for Few-step Diffusion Models",
+  "code": "https://github.com/Tencent-TEXCH/DiffusionPOND"
+ },
+ {
+  "arxiv": "2612.04814",
+  "title": "DStreamer: Acceptance-Aligned Diffusion Streaming for High-Throughput Serving and Online RLVR",
+  "code": "https://github.com/apple-aiml-research/ml-dStreamer"
+ },
+ {
+  "arxiv": "2611.36272",
+  "title": "Diff4Diff: Differential Activation Quantization for Diffusion Transformers",
+  "code": "https://github.com/huawei-csl/MACaQ"
+ },
+ {
+  "arxiv": "2611.30986",
+  "title": "Reinforcing Diffusion Models by Instantaneous Trajectory Distribution Matching",
+  "code": "https://github.com/Luo-Yihong/iTDM"
+ },
+ {
+  "arxiv": "2612.05783",
+  "title": "The True Teacher Is Data: Matching Diffusion Rollouts to Data Distributions",
+  "code": "https://github.com/baojudezeze/DaRo"
+ },
+ {
+  "arxiv": "2612.05048",
+  "title": "Native Draft Architectures for Speculative Decoding in the Coding Era",
+  "code": "https://github.com/Hoyant-Su/Spancast"
+ },
+ {
+  "arxiv": "2612.03907",
+  "title": "Recurloop Transformer: Superposition Across Depth and Tokens",
+  "code": "https://github.com/zgcagi/Recurloop"
+ },
+ {
+  "arxiv": "2612.02459",
+  "title": "Born Attention is Linear: Exact Sub-Quadratic Attention and Constant-State Inference from Quantum Measurement",
+  "code": "https://github.com/crasmarum/CNet"
+ },
+ {
+  "arxiv": "2612.00577",
+  "title": "Zero-Data On-Policy Self-Evolution of Large Language Models",
+  "code": "https://github.com/GasolSun36/OPSE"
+ },
+ {
+  "arxiv": "2611.37375",
+  "title": "LightDecision-1: An Open-Vocabulary Probabilistic Multimodal Decision Model",
+  "code": "https://github.com/LightDecision/lightdecision-1"
+ },
+ {
+  "arxiv": "2611.30027",
+  "title": "Fast 4-bit KV-Cache Decoding on Hopper GPUs Without FP4 Hardware",
+  "code": "https://github.com/thomaszhang2661/kv4-hopper"
+ },
+ {
+  "arxiv": "2611.30025",
+  "title": "Damped Atomic Wave Integration Neurons (DAWIN): A Universal Primitive for Continuous-Time Spatiotemporal Learning",
+  "code": "https://github.com/yumakemore/DAWIN"
+ }
+]
