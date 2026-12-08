@@ -37,7 +37,7 @@ up to 8192 new tokens, six seeds (each seed draws fresh test inputs):
 | Model | Items passed per seed (of 20) | Mean | Mean fraction of tests passed |
 |---|---|---|---|
 | Inkling-2-Mini | 15, 15, 14, 15, 15, 14 | 14.67 | 0.787 |
-| this model | 16, 17, 16, 17, 15, 15 | 16.00 | 0.847 |
+| this model | 16, 17, 16, 17, 15, 15 | 16.00 | 0.846 |
 
 ## Evaluate
 

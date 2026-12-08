@@ -26,7 +26,7 @@
         1,
         2
       ],
-      "mean_test_frac": 0.544,
+      "mean_test_frac": 0.543,
       "note": "answers without reasoning plus UltraChat; most failures are answers that never leave the thinking channel"
     },
     "sft-rft": {
@@ -38,7 +38,7 @@
         18,
         18
       ],
-      "mean_passed": 16.17,
+      "mean_passed": 16.16,
       "mean_test_frac": 0.855,
       "note": "LoRA SFT on 189 of the base model's own fully passing completions, reasoning kept"
     },
@@ -65,7 +65,7 @@
         13
       ],
       "mean_passed": 15.5,
-      "mean_test_frac": 0.833,
+      "mean_test_frac": 0.832,
       "note": "offline GRPO on top of sft-rft, 45 groups of 8 sampled from sft-rft"
     },
     "sft-rft2": {
@@ -78,7 +78,7 @@
         15
       ],
       "mean_passed": 16.0,
-      "mean_test_frac": 0.847,
+      "mean_test_frac": 0.846,
       "note": "LoRA SFT from the base on 378 fully passing completions (189 from the base, 189 from sft-rft)"
     }
   }

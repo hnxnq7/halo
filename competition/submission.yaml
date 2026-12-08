@@ -28,13 +28,13 @@ track: "ft-inkling"
 # Best-use tracks this project also enters, one per partner platform you used:
 #   modal, baseten, nebius (Token Factory), openrouter, firecrawl, lovable, white-circle
 # They aren't separate projects. Each is judged on its own.
-partner_tracks: []
+partner_tracks: ["modal"]
 
 # One line naming what you did, for example "Fused MoE router removes two host syncs per layer".
-title: ""
+title: "paper2code: Inkling-2-Mini fine-tuned to implement research papers from their own text"
 
 # What you changed, where, and why it is better. Anyone can read it once you push this file to your public fork.
-description: ""
+description: "Rejection-sampled LoRA SFT with Halo: Inkling-2-Mini writes code for 35 algorithms from permissively licensed research code, every completion is run against hidden tests built from the authors' reference implementation, and the 378 fully passing completions (reasoning kept) train a LoRA on the text attention. On 20 held-out functions from papers released after the model, it passes 16.00 of 20 on average over six seeds, against 14.67 for the base. Code in projects/paper2code/."
 
 # The commit of whitecircle/halo's competition branch that your work starts from: 40 lowercase hex
 # characters. It has to be a Halo commit, not one of your own. setup.sh fills it in. Everything between it
@@ -54,10 +54,10 @@ base_commit: "e29d6fc1fda512c1cdfdeb8ee79fccf36c4992d9"
 # With a reference row, this is its `compare.py measure` command at one point, or the trainer's launch line of
 # an rl or weight-sync row (README, "Measuring an optimization").
 run:
-  command: ""       # ONE command that reproduces your result
-  config: ""        # path of the configuration it uses, if any
+  command: "python3 projects/paper2code/eval/score_model.py --model thinkingmachines/Inkling-2-Mini --seed 0"       # ONE command that reproduces your result
+  config: "projects/paper2code/configs/sft-inkling2-mini-lora.yaml"        # path of the configuration it uses, if any
   gpus: 1           # GPUs it needs, 1 to 8, on one node
-  hardware: ""      # GPU type you measured on: H100 | H200 | B200 | B300 | RTX 6000 PRO. You are ranked per type.
+  hardware: "H200"      # GPU type you measured on: H100 | H200 | B200 | B300 | RTX 6000 PRO. You are ranked per type.
   minutes: null     # how long the command takes on that hardware
 
 # ------------------------------------------------------------------------------------------------------------
@@ -68,18 +68,25 @@ run:
 # and the same data. With a reference row, python scripts/benchmarks/reference/compare.py run measures both,
 # and compare.py report prints the block for this section (README, "Measuring an optimization").
 result:
-  metric: ""        # what you measured, for example "tokens per second per GPU" or "task success"
-  unit: ""
-  baseline: null    # headline number WITHOUT your change (base commit, or the base model)
-  value: null       # the same WITH it
-  repeats: null     # how many times you measured each side. At least 3.
-  seed: null
-  conditions: ""    # anything else that fixes the measurement: batch size, context length, sampling settings
+  metric: "held-out implement items passed (every hidden test passes)"        # what you measured, for example "tokens per second per GPU" or "task success"
+  unit: "items of 20, mean over seeds"
+  baseline: 14.67    # headline number WITHOUT your change (base commit, or the base model)
+  value: 16.0       # the same WITH it
+  repeats: 6     # how many times you measured each side. At least 3.
+  seed: 0
+  conditions: "vLLM on Halo's Inkling 2 image (halo:vllm-0.34.0rc1.dev1133), 1x H200, temperature 0.6, max_tokens 8192, eval seeds 0-5 (each seed draws fresh test inputs); 20 items from papers whose code is newer than Inkling-2-Mini"    # anything else that fixes the measurement: batch size, context length, sampling settings
   # Every point you measured, slowdowns included, and every point your category requires. A submission that
   # leaves one out isn't judged. For SFT step time the required points are sequence lengths 1k, 2k, 4k, 8k,
   # 16k and 32k, each at batch size 1 and at the largest batch that fits. Long-context work also needs 64k
   # and 128k.
-  points: []        # - {label: "seq 4k, batch 1", baseline: 41200, value: 48900}
+  points:        # - {label: "seq 4k, batch 1", baseline: 41200, value: 48900}
+    - {label: "eval seed 0", baseline: 15, value: 16}
+    - {label: "eval seed 1", baseline: 15, value: 17}
+    - {label: "eval seed 2", baseline: 14, value: 16}
+    - {label: "eval seed 3", baseline: 15, value: 17}
+    - {label: "eval seed 4", baseline: 15, value: 15}
+    - {label: "eval seed 5", baseline: 14, value: 15}
+    - {label: "mean fraction of hidden tests passed, seeds 0-5", baseline: 0.787, value: 0.846}
 
 # ------------------------------------------------------------------------------------------------------------
 # 4. Optimization tracks                                                                         (opt-* only)
@@ -104,13 +111,13 @@ optimization:
 finetune:
   checkpoint: ""        # HuggingFace repo with your checkpoint or adapter. Private while you work;
                         # make it public for your final submission.
-  recipe: ""            # path of the Halo config you trained with
-  command: ""           # the training command you ran. Its seed goes in result.seed.
+  recipe: "projects/paper2code/configs/sft-inkling2-mini-lora.yaml"            # path of the Halo config you trained with
+  command: "modal run projects/paper2code/launch/train_sft.py --run-name sft-rft2 --epochs 2 --learning-rate 5e-5 --skip-data"           # the training command you ran. Its seed goes in result.seed.
   dataset: ""           # where your FULL training dataset is, on HuggingFace
-  dataset_code: ""      # path of the code that generated it
-  generated_with: []    # models that generated the data, each as "<service>: <model>"
-  eval_command: ""      # ONE command that scores a model. We run it on the base model and on yours, 3 seeds.
-  eval_data: ""         # where your eval data is. Scores for the base model and yours go in result.baseline/.value
+  dataset_code: "projects/paper2code/launch/grpo.py"      # path of the code that generated it
+  generated_with: ["Modal: thinkingmachines/Inkling-2-Mini", "Modal: sft-rft (Inkling-2-Mini fine-tuned in this project)"]    # models that generated the data, each as "<service>: <model>"
+  eval_command: "python3 projects/paper2code/eval/score_model.py --model <model> --seed <seed>"      # ONE command that scores a model. We run it on the base model and on yours, 3 seeds.
+  eval_data: "projects/paper2code/data/eval_specs"         # where your eval data is. Scores for the base model and yours go in result.baseline/.value
   post: ""              # FOR YOUR FINAL SUBMISSION: address of your post on X (https://x.com/<you>/status/<number>)
                         # about what you fine-tuned with Halo, with a link to your writeup
 
@@ -156,7 +163,8 @@ writeup: ""         # address of your writeup on your HuggingFace Space or on Lo
                     # reproduce, third-party materials, your team lead (Team lead: @your-github-handle), and
                     # a "Platforms used" section.
 artifacts: []       # paths with logs, traces or profiles
-agents: []          # coding agents used: - {name: "Claude Code", model: "..."}
+agents:
+  - {name: "Claude Code", model: "Claude Opus 5.5"}          # coding agents used: - {name: "Claude Code", model: "..."}
 notes: ""           # free form: anything else the judges should know
 limitations: ""     # free form: where it does not help, what it costs, what you did not test
 # Name the exact model you worked on as `model` under `extra`, by its Hub ID: submissions are compared on the same
