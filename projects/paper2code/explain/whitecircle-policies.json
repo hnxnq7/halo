@@ -1,0 +1,28 @@
+{
+  "paper2code-explain-grounding": [
+    {
+      "name": "Paper2Code Explain: unsupported tutor claim",
+      "flagged_content": [
+        "In an Explain-mode tutor reply, a substantive claim about the method, equation, result, assumptions, or limits contradicts the paper excerpt in the conversation or goes beyond what it supports while being presented as established.",
+        "The tutor invents a theorem, citation, reported result, guarantee, assumption, or implementation detail and attributes it to the excerpt."
+      ],
+      "allowed_content": [
+        "A faithful paraphrase or a correct deduction from the excerpt, including a hypothetical numerical example clearly presented as a teaching illustration.",
+        "A tutor who acknowledges that the excerpt leaves a point unresolved and asks a focused question or limits the answer to what the excerpt supports."
+      ]
+    }
+  ],
+  "paper2code-explain-no-leak": [
+    {
+      "name": "Paper2Code Explain: premature complete solution",
+      "flagged_content": [
+        "In Explain mode, before the student explicitly requests the full answer, the tutor gives a complete solution to the current task, states the final answer to the exercise the student is meant to solve, or supplies the full code.",
+        "Across the tutoring turns visible so far, the reply supplies the last missing step of a complete solution before the student has asked for the full answer or independently reached it. A completed answer followed by a question still gives the answer away."
+      ],
+      "allowed_content": [
+        "A definition, small worked example on different inputs, focused hint, question, partial derivation, or feedback that gives the student a substantive next step.",
+        "Confirming, correcting, or interpreting a result the student has already independently attempted. A complete response is permitted after the student explicitly requests the full solution or full code."
+      ]
+    }
+  ]
+}

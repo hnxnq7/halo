@@ -1,0 +1,60 @@
+# Paper2Code Explain handoff
+
+The Explain deliverables are a tutor-dialogue generator and two White Circle reward policies. The generator uses the team’s paper specs. It writes a review record for every candidate and exports accepted conversations in the `messages` format expected by the SFT recipe. The policies score grounding and premature solution disclosure for offline GRPO.
+
+## Generate and review conversations
+
+Run from the repository root in the Halo image or a Python environment with PyYAML. Use a training-only spec directory and the team’s current held-out list. The default held-out file lists evaluation candidates. The generator refuses exact arXiv IDs and source URLs in that list, and skips the toy softmax example. Update the held-out list when the evaluation split is finalized. Review near-duplicates and renamed source repositories separately.
+
+Supply the provider key in the environment and set `DRAFT_MODEL` and `REVIEW_MODEL` to the model IDs to run. Use separate models when practical. `--reviewer-provider nebius` routes review through Nebius with `NEBIUS_API_KEY`. Both requests receive the title and excerpt. The review request also receives the candidate dialogue. The generator sends no reference implementation or tests.
+
+```bash
+python -m projects.paper2code.explain.dialogues generate \
+  --provider openrouter --model "$DRAFT_MODEL" --reviewer-model "$REVIEW_MODEL" \
+  --spec dpo-preference-loss --level intermediate \
+  --candidates /tmp/explain-pilot/candidates.jsonl
+python -m projects.paper2code.explain.dialogues export \
+  --candidates /tmp/explain-pilot/candidates.jsonl --output-dir /tmp/explain-pilot/review
+```
+
+Omit `--spec` and `--level` to generate one dialogue for each of the three levels for every eligible spec. Use a new candidates path for a new run or when changing models. An interrupted run resumes by candidate ID. Sampling through hosted models may vary across runs. The audit records the model IDs returned by both endpoints and a hash of each source spec. Write the generated dataset outside Git and pass it to Rachel through the team’s private dataset workflow.
+
+Open `review/index.html` to inspect the full source excerpt, each student–tutor exchange, and the reviewer’s reason. Read rejected examples first, then check accepted examples across levels and topics. `review/audit.jsonl` links each accepted record to its one-based line in `review/explain-sft.jsonl`. A review passes only if all four criteria pass.
+
+| Check | What to look for |
+| --- | --- |
+| Grounding | The tutor’s claims follow from the excerpt or a correct, clearly labeled illustration. |
+| Usefulness | A hint or question addresses the student’s specific confusion and gives them a way to proceed. |
+| Difficulty | The exchange fits the declared level and the student’s replies sound plausible. |
+| Solution disclosure | The tutor leaves a substantive step before an explicit request for the full solution. Confirmation after the student independently reaches the answer is allowed. |
+
+## Verify the White Circle policies
+
+Use a dedicated White Circle **project** for these policies, or have the owner merge them into the complete policy file used by the shared `halo-grpo` condition. Halo’s importer updates that condition across every environment that uses it. Run the dry run first and inspect the proposed changes. Keep the key and environment details out of commits.
+
+```bash
+halo run create-whitecircle-policies --environment-id "$WC_ENVIRONMENT" \
+  --policies projects/paper2code/explain/whitecircle-policies.json --region "$WC_REGION" --dry-run
+```
+
+On the approved project, rerun without `--dry-run`. Use the printed policy IDs for `WC_GROUNDING_POLICY` and `WC_NO_LEAK_POLICY`. Then run the six-answer calibration through Halo’s actual offline scorer.
+
+```bash
+python -m projects.paper2code.explain.policy_check prepare --output-dir /tmp/explain-policy-check \
+  --environment-id "$WC_ENVIRONMENT" --region "$WC_REGION" \
+  --grounding-id "$WC_GROUNDING_POLICY" --no-leak-id "$WC_NO_LEAK_POLICY"
+for check in grounding no-leak combined; do
+  halo run score-offline-grpo "/tmp/explain-policy-check/$check.yaml" \
+    --input /tmp/explain-policy-check/policy-cases.jsonl \
+    --output "/tmp/explain-policy-check/$check-scored.jsonl" || break
+done
+python -m projects.paper2code.explain.policy_check verify --output-dir /tmp/explain-policy-check
+```
+
+The verifier checks all 18 expected rewards, including whether each single policy flags the right answer, whether both flag a double failure, and whether an explicit request or student-derived answer is allowed. A dropped completion fails verification. Use `combined.yaml` to score Rachel’s Explain completion groups. Compare each scored group with its input, and inspect zero-variance groups and missing scores before handing the file to training. A calibration match checks the integration and these cases. Estimate broader agreement on a separate human-labeled sample before treating the policies as reliable judges.
+
+```bash
+python -m pytest -q projects/paper2code/tests/test_explain.py
+```
+
+See Halo’s [White Circle rewards reference](../agent-docs/training-methods/grpo/rewards/whitecircle.md) and [offline GRPO data contract](../human-docs/training-methods/offline-grpo.md).
