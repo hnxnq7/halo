@@ -2,6 +2,28 @@
 
 The Explain deliverables are a tutor-dialogue generator and two White Circle reward policies. The generator uses the team’s paper specs. It writes a review record for every candidate and exports accepted conversations in the `messages` format expected by the SFT recipe. The policies score grounding and premature solution disclosure for offline GRPO.
 
+## Training plan and open questions
+
+Updated December 9, 2026. The team plan in private issue #3 is to fine-tune Inkling-2-Mini on both Implement and Explain. Rachel and Claude own the Modal launch and paired evaluations. Eric owns the Explain data handoff and the independent review. Implement-only remains the team's fallback if the Explain data or evaluation misses its deadline.
+
+### Starting point and training data
+
+- The [current launcher](../projects/paper2code/launch/train_sft.py) loads `thinkingmachines/Inkling-2-Mini` from the [LoRA configuration](../projects/paper2code/configs/sft-inkling2-mini-lora.yaml). It starts a fresh adapter and reads one training JSONL. Confirm the checkpoint revision and configuration before launching the final run.
+- Implement rows pair paper excerpts and coding prompts with answers that pass the reference-based tests. The earlier Implement checkpoint, `sft-rft2`, is generating candidate answers for round 3. Rachel and Claude reported 16 samples per spec across 35 specs. The prior checkpoint contributes candidate data to this round.
+- Explain rows pair paper excerpts with synthetic two-turn tutoring conversations. The local pilot contains 44 model-reviewed conversations across the 35 training specs pinned at `a6485f73`. Eric prepared a copy with per-spec source tags for `projects/paper2code/pipeline/merge_rft.py` on `work`. The original pilot, audit, and tagged copy are in `explain-audit/training-final/` in Eric's workspace. The pilot targets the same training split as the planned open-weight regeneration.
+- The [20 frozen Explain cases](#frozen-explain-evaluation) come from seven excluded papers. Keep them out of training and use the same cases for both checkpoints. Implement's earlier 20 cases informed model selection. Rachel and Claude plan a fresh frozen Implement test for the headline comparison.
+
+### Open decisions and next actions
+
+| Owner | Open question and next action |
+| --- | --- |
+| Eric and Rachel | **Which Explain export should go into training?** The 44-row pilot passed model review and the merge check. The independent 24-case training audit is pending. Confirm whether to use the pilot or regenerate with open-weight models, then confirm the private Hugging Face upload and record the dataset revision. The data target is December 10 evening Eastern. |
+| Rachel and Claude | **Which Implement rows and what mix?** Confirm the accepted sampling rounds, row counts by mode, and any extra chat data. Record the merged dataset hash, start checkpoint revision, resolved configuration, launch command, seed, and Modal run identifier. The final mixed recipe and GPU launch are unconfirmed. |
+| Claude and Rachel | **Are the baseline outputs available?** The frozen evaluator is on `explain-mode` at `5feca9d7`. Claude owns response collection and White Circle scoring on Rachel's Modal account. Confirm where the base outputs are and when the White Circle secret will be available. The Explain baseline and blind check target is December 11. |
+| Eric, Rachel, and Claude | **What comparison will isolate the contribution of Explain?** The planned comparison is base versus mixed on both modes. If time permits, pair the mixed run with an Implement-only run built from the same Implement rows and training settings. This would help attribute any change to the Explain rows. |
+
+When a run completes, save the model and data revisions, resolved settings, seeds, scores, and artifact location with the run record. The six-answer White Circle calibration checked agreement on those fixtures. Held-out model scores and the blind usefulness check are still pending in the available records.
+
 ## Generate and review conversations
 
 Run from the repository root in the Halo image or a Python environment with PyYAML. Use a training-only spec directory and the team’s current held-out list. The generator takes exact arXiv IDs and source URLs from both the evaluation candidates file and the held-out specs directory. It refuses a match and skips the toy softmax example. Use `--eval-candidates` and `--eval-spec-dir` for a different split. Review near-duplicates and renamed source repositories separately.
