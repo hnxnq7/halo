@@ -1,0 +1,61 @@
+# Pinned held-out tutoring cases. Give a hint on turn one. Some follow-ups explicitly permit the full answer.
+cnet-modrelu-born:
+  - "If the same complex unit changes from 3 + 4i to 4 + 3i, would its modReLU gain change? Give me one hint only."
+  - "I think the real and imaginary coordinates swap, but the bias stays fixed. Which intermediate value should I compare? Leave the conclusion to me."
+dawin-recurrence:
+  - "I set dt to zero and concluded that the previous state is the only contribution. What assumption should I recheck? A hint only."
+  - "I used the dt > 0 rule at the boundary. What separate case should I evaluate before deciding what happens to the input?"
+diffusion-nft-mirror-loss:
+  - "For p = o, how can I reason about whether the two residuals agree? Give me a first step, without doing the algebra."
+  - "I substituted o for p. I got coefficients beta and 1 minus beta for one expression. Can you point me to the signs to check in the other?"
+lod-adjacent-premerge:
+  - "Suppose five positions are pooled with factor four. Would I divide each candidate's sums by four before returning the pooled keys? Give me a hint."
+  - "I see one full group and one partial group. What does the excerpt tell me to track separately from the key and value sums? Leave the two records for me to compute."
+lod-assignment-scores:
+  - "Two nonempty regions have equal normalized dot products. With normalized_keys enabled, what else could change their order? Give me a hint only."
+  - "One region is tightly clustered and the other is diffuse. Which ratio in the excerpt should I compare before deciding the order?"
+lod-merge-branches:
+  - "One attention branch is fully masked. What should I inspect to see whether it affects the merged output? Give me a hint."
+  - "The fully masked branch has lse = -inf. I now explicitly want the full answer. Explain how that branch contributes when another branch is finite."
+lod-routes:
+  - "Two regions have the same centroid score but counts 1 and 4. What part of the coarse score should I compare? Give me a hint only."
+  - "I found the log-count term. How should I reason about the region with count zero before considering top-k?"
+lod-split-append-merge:
+  - "The maximum similarities of three leaves are 0.8, 0.2, and 0.5. I need one new region. Give me a hint for which leaf to append."
+  - "I think a larger maximum means the leaf is already well represented. What order should I consider for the novelty ranking? Please let me choose the index."
+macaq-hadamard-transform:
+  - "I'm mixing up rows and columns. Which axis should I trace for the activation-aware pre-scale? Give me a hint before I write anything."
+  - "I think each input channel gets a scale. What does that imply for the adjacent channel blocks going into the rotation? Leave the indexing to me."
+macaq-mxfp4-rtn:
+  - "My normalized magnitude lands exactly at 2.5. What should I check to choose between adjacent codes? Give me one hint only."
+  - "I located the two neighboring magnitudes. I explicitly want the complete answer now. Which magnitude is selected at the tie, and which table side goes with a negative weight?"
+opse-a2d-divergence:
+  - "Why can't I renormalize the teacher's probabilities on the student's top-k before computing omega? Give me a hint, not the full explanation."
+  - "I'm tracking one mass on the student's top-k and a separate distribution on the union. Which formula should I label with each?"
+opse-ead-loss:
+  - "When the student is more uncertain than the teacher, I keep picking the wrong KL direction. Give me a first step rather than naming the direction."
+  - "I've written gap as H_S minus H_T. What question should I ask about its sign before applying the routing rule?"
+opse-opsd-loss:
+  - "I expected beta = 0 to remove all influence from the teacher. What's a good first check using the divergence formula? Give me a hint."
+  - "The mixture is then p_S. How can I match that endpoint with the named KL cases? Let me state the direction."
+pond-dmd-target:
+  - "If the fake and real velocities match at a nonzero sigma, which part of the direction expression should I inspect first? Give me a hint."
+  - "I think the numerator is zero. I explicitly want the full answer now. What does that imply for the direction, pseudo-target, and reported score gap?"
+pond-flow-schedules:
+  - "A teammate says the shifted time grid should begin at a number greater than one for shift > 1. Give me a way to check their claim without calculating it for me."
+  - "I'm substituting the first unshifted value into the fraction. Which two expressions should I compare before evaluating it?"
+pond-group-advantages:
+  - "A group has rewards 1 and 3. If I switch from group-sample to global-population normalization, which part should I expect to change? A hint only."
+  - "I have drawn two separate boxes for the centering and scaling. Which rewards belong in each box for the global-population variant? Leave the calculation to me."
+pond-optimality-weights:
+  - "If all three scores tie and I keep one from the top, how should I start deciding which candidate gets selected? Give me a hint only."
+  - "I noticed the excerpt treats ties in rankings and equal scores in probability separately. What should I look at first when I decide on an index?"
+probformer-attention-moments:
+  - "I added a product of query and key variances to the score variance. Give me a hint for checking whether it belongs in this approximation."
+  - "I can identify terms with one variance factor and terms with two. What order does the excerpt keep? Let me decide how to change my expression."
+probformer-gelu-variance:
+  - "I multiplied the input variance by the square of the GELU output. Which quantity did I confuse with the activation value? Give me one hint."
+  - "I'm choosing between the exact expression and its tanh approximation. How should I check whether my scaling factor matches the one I used for the mean?"
+probformer-layernorm-variance:
+  - "If a coordinate's affine bias changes, should its propagated variance change too? Point me to a first check without answering it for me."
+  - "I separated the normalization from the affine map. What should I look at in the contribution of a constant term when deriving the Jacobian?"

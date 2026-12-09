@@ -6,7 +6,7 @@ from urllib.error import HTTPError
 
 import pytest
 
-from projects.paper2code.explain import blind_review, dialogues, policy_check
+from projects.paper2code.explain import blind_review, dialogues, frozen_eval, policy_check
 from projects.paper2code.prompts import SYSTEM_EXPLAIN
 
 
@@ -24,7 +24,7 @@ def test_generator_review_resume_and_export(tmp_path, monkeypatch):
         calls.append((provider, model, system))
         assert payload["excerpt"] == sources[spec_id]["excerpt"]
         assert "reference" not in payload
-        return (review() if system == dialogues.REVIEW_PROMPT else {"turns": turns}, model)
+        return (review() if system == dialogues.REVIEW_PROMPT else {"turns": turns}, model, {"total_tokens": 11})
 
     monkeypatch.setattr(dialogues, "request_object", request)
     args = Namespace(
@@ -32,6 +32,7 @@ def test_generator_review_resume_and_export(tmp_path, monkeypatch):
         level=["advanced", "advanced"], spec=[spec_id], candidates=tmp_path / "candidates.jsonl",
     )
     records = dialogues.generate(args, sources)
+    assert records[0]["usage"] == {"generator": {"total_tokens": 11}, "reviewer": {"total_tokens": 11}}
     assert dialogues.generate(args, sources) == records
     assert len(calls) == 2
     assert [call[:2] for call in calls] == [("openrouter", "draft-model"), ("nebius", "review-model")]
@@ -141,5 +142,48 @@ def test_openrouter_retries_rate_limits_and_requests_json(monkeypatch):
         return BytesIO(json.dumps(response).encode())
 
     monkeypatch.setattr(dialogues, "urlopen", open_request)
-    assert dialogues.request_object("openrouter", "model", "system", {"excerpt": "source"}, 0) == ({}, "resolved")
+    assert dialogues.request_object("openrouter", "model", "system", {"excerpt": "source"}, 0) == ({}, "resolved", {})
     assert waits == [2]
+
+
+def test_frozen_eval_uses_only_held_out_prompts_and_preserves_turns(tmp_path, monkeypatch):
+    frozen = frozen_eval.freeze(dialogues.DATA / "eval_specs", frozen_eval.QUESTIONS)
+    assert len(frozen["cases"]) == 20
+    assert len({case["paper"] for case in frozen["cases"]}) == 7
+    assert all(set(case) == {"id", "paper", "source_sha256", "prompt", "follow_up"} for case in frozen["cases"])
+    frozen_path = tmp_path / "frozen.json"
+    frozen_path.write_text(json.dumps(frozen))
+    assert frozen_eval.read_frozen(frozen_path) == frozen
+    calls = []
+
+    def reply(args, messages, seed):
+        calls.append(seed)
+        assert [message["role"] for message in messages] == (
+            ["system", "user"] if seed == 0 else ["system", "user", "assistant", "user"]
+        )
+        return {"role": "assistant", "content": f"Synthetic tutor reply {seed}"}, args.model, {"total_tokens": 30}
+
+    monkeypatch.setattr(frozen_eval, "chat", reply)
+    args = Namespace(output_dir=tmp_path, model="base", seed=0, temperature=0.6, max_tokens=4096, server="test", workers=2)
+    path = frozen_eval.collect(args, frozen)
+    assert len(calls) == 40
+    frozen_eval.collect(args, frozen)
+    assert len(calls) == 40
+    rows = dialogues.read_jsonl(path)
+    grounding = [{**row, "rewards": [1.0]} for row in rows]
+    no_leak = [{**row, "rewards": [0.0 if index == 0 else 1.0]} for index, row in enumerate(rows)]
+    result = frozen_eval.summarize(frozen, rows, grounding, no_leak)
+    assert result["counts"] == {"grounded": 20, "no_leak": 19, "passes_both": 19}
+    with pytest.raises(ValueError, match="dropped"):
+        frozen_eval.summarize(frozen, rows, grounding, no_leak[:-1])
+    frozen_eval.prepare_blind(tmp_path, rows, result)
+    blind_folder = tmp_path / "blind"
+    html = (blind_folder / "index.html").read_text()
+    assert "E001" in html and "Synthetic tutor reply 1" in html and "grounded ·" not in html
+    ratings = blind_folder / "ratings.csv"
+    with pytest.raises(ValueError, match="still needs ratings"):
+        frozen_eval.compare_human(tmp_path, ratings)
+    entries = ratings.read_text().splitlines()
+    ratings.write_text("\n".join([entries[0], *[line.split(',')[0] + ",pass,pass,pass," for line in entries[1:]]]))
+    frozen_eval.compare_human(tmp_path, ratings)
+    assert json.loads((blind_folder / "comparison.json").read_text())["cases"] == 8

@@ -21,6 +21,8 @@ Omit `--spec` and `--level` to generate one dialogue for each of the three level
 
 Use `revise` with the same flags as `generate` to try one replacement for each rejected candidate. The generator receives the recorded reason and the original dialogue. A fresh review evaluates the replacement against the excerpt. Both original and replacement stay in the audit.
 
+When a provider reports token usage, each candidate records draft and reviewer counts separately. Counts from format retries are included if the candidate ultimately produces a valid record. Abandoned calls may appear only in the provider's usage totals.
+
 Open `review/index.html` to inspect the full source excerpt, each student–tutor exchange, and the reviewer’s reason. Read rejected examples first, then check accepted examples across levels and topics. `review/audit.jsonl` links each accepted record to its one-based line in `review/explain-sft.jsonl`. A review passes only if all four criteria pass.
 
 | Check | What to look for |
@@ -74,3 +76,19 @@ python -m pytest -q projects/paper2code/tests/test_explain.py
 ```
 
 See Halo’s [White Circle rewards reference](../agent-docs/training-methods/grpo/rewards/whitecircle.md) and [offline GRPO data contract](../human-docs/training-methods/offline-grpo.md).
+
+## Frozen Explain evaluation
+
+The 20 held-out specs from `a6485f73` span seven papers. The [frozen questions](../projects/paper2code/explain/eval_questions.yaml) ask for hints in the first turn and include three explicit requests for a complete answer in the second turn. The frozen prompt SHA-256 is `5623774304f558ee29bec9a44f60f3c5eb11a34e197391c5c534368aced7243f`. Freeze the inputs before collecting model responses.
+
+```bash
+python -m projects.paper2code.explain.frozen_eval --freeze-only \
+  --frozen /tmp/explain-eval/frozen.json
+python -m projects.paper2code.explain.frozen_eval \
+  --frozen /tmp/explain-eval/frozen.json --output-dir /tmp/explain-eval/base-seed0 \
+  --server "$VLLM_SERVER_URL" --model "$SERVED_BASE_MODEL" --seed 0
+```
+
+The run expects `WHITECIRCLE_API_KEY`, `WC_ENVIRONMENT`, `WC_REGION`, `WC_GROUNDING_POLICY`, and `WC_NO_LEAK_POLICY`. `--collect-only` records served-model responses without White Circle access. Add `--score-only` with the same frozen and output paths to score them later. Each case gets a single two-turn dialogue per seed. The scoreboard counts cases where both assistant turns satisfied each policy, then reports the intersection. A turn with an incomplete response or a missing policy score prevents a complete result.
+
+For the paired check, rerun the same frozen file with the Explain-trained model on the same serving stack, sampler settings, and seed list. Use the results together with the team's separate Implement regression evaluation. To check usefulness directly, give an independent reviewer only the shuffled `blind/index.html` and `blind/ratings.csv` from each run. Have them mark grounding, no premature solution, and helpfulness as `pass` or `fail`. Run `--compare-human <filled-ratings.csv> --output-dir <run directory> --frozen <frozen file>` to report the first two criteria's agreement with White Circle and the human usefulness count. Preserve the small sample size when interpreting these counts.

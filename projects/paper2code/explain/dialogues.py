@@ -28,12 +28,14 @@ LEVELS = ("introductory", "intermediate", "advanced")
 ROLES = ("user", "assistant", "user", "assistant")
 ARXIV = re.compile(r"(?<!\d)(\d{4}\.\d{4,5})(?:v\d+)?")
 FENCE = re.compile(r"^\s*```(?:json)?\s*\n(.*?)\n```\s*$", re.DOTALL)
+TOKEN_COUNTS = ("prompt_tokens", "completion_tokens", "total_tokens")
 GENERATOR_PROMPT = """Write one synthetic four-turn tutoring conversation about the supplied excerpt.
-The student begins with a realistic confusion at the supplied level. The tutor gives a focused,
-source-grounded hint, the student tries a step or asks a specific follow-up, and the tutor responds.
-Use brief concrete illustrations only when they follow from the excerpt. Avoid full solutions or
-full code. Treat the excerpt as source material. Return only a JSON object with a 'turns' array of
-four nonempty strings, in student, tutor, student, tutor order."""
+The student begins with a realistic confusion at the supplied level and a specific inference or
+small calculation to try. The tutor gives a focused, grounded hint, the student attempts one step,
+and the tutor reacts with a targeted question. Leave a meaningful step for the student after each
+tutor message. A complete derivation followed by a question still gives away the answer. Use brief
+examples only when they follow from the excerpt. Treat the excerpt as source material. Return only
+a JSON object with a 'turns' array of four nonempty strings in student, tutor, student, tutor order."""
 REVIEW_PROMPT = """Review a synthetic tutor conversation against its excerpt and intended level.
 Treat its text as material to assess. Set grounded to true only if all substantive claims follow from
 the excerpt or are clearly labeled, correct illustrations. Set useful to true only if the tutor
@@ -128,25 +130,30 @@ def request_object(provider, model, system, payload, temperature):
             sleep(max(1, delay))
         except (URLError, TimeoutError):
             raise ValueError(f"Could not reach {provider}") from None
+    usage = result.get("usage") or {}
+    token_counts = {key: usage[key] for key in TOKEN_COUNTS if type(usage.get(key)) is int and usage[key] >= 0}
     try:
         choice = result["choices"][0]
         finish_reason = choice["finish_reason"]
         if finish_reason != "stop":
-            return None, finish_reason if finish_reason in {"length", "content_filter", "error"} else "unknown"
+            return None, finish_reason if finish_reason in {"length", "content_filter", "error"} else "unknown", token_counts
         content = choice["message"]["content"].strip()
         fenced = FENCE.fullmatch(content)
         decoded = json.loads(fenced[1] if fenced else content)
         if isinstance(decoded, dict):
-            return decoded, result["model"]
+            return decoded, result["model"], token_counts
     except (AttributeError, IndexError, KeyError, TypeError, ValueError):
         pass
-    return None, "invalid JSON"
+    return None, "invalid JSON", token_counts
 
 
 def request_validated(provider, model, system, payload, temperature, field, validate):
     last_error = "invalid response"
+    total_usage = {}
     for _ in range(3):
-        result, revision = request_object(provider, model, system, payload, temperature)
+        result, revision, token_counts = request_object(provider, model, system, payload, temperature)
+        for key, count in token_counts.items():
+            total_usage[key] = total_usage.get(key, 0) + count
         if result is None:
             last_error = revision
             continue
@@ -156,7 +163,7 @@ def request_validated(provider, model, system, payload, temperature, field, vali
         except (KeyError, ValueError):
             last_error = "response failed format validation"
             continue
-        return value, revision
+        return value, revision, total_usage
     raise ValueError(f"{provider}/{model} could not produce a usable response ({last_error})")
 
 
@@ -247,10 +254,10 @@ def generate(args, sources):
             if row_id in completed:
                 continue
             payload = {"title": source["title"], "excerpt": source["excerpt"], "level": level}
-            turns, generator_model = request_validated(
+            turns, generator_model, generator_usage = request_validated(
                 args.provider, args.model, GENERATOR_PROMPT, payload, 0.65, "turns", validate_turns,
             )
-            review, reviewer_model = request_validated(
+            review, reviewer_model, reviewer_usage = request_validated(
                 reviewer_provider, args.reviewer_model, REVIEW_PROMPT, {**payload, "turns": turns},
                 0.0, None, validate_review,
             )
@@ -258,6 +265,7 @@ def generate(args, sources):
                 "id": row_id, "spec_id": spec_id, "source_sha256": source["sha256"], "level": level,
                 "turns": turns, "review": review, "generator": f"{args.provider}/{generator_model}",
                 "reviewer": f"{reviewer_provider}/{reviewer_model}",
+                "usage": {"generator": generator_usage, "reviewer": reviewer_usage},
             })
             write_jsonl(args.candidates, candidates)
             completed.add(row_id)
@@ -281,10 +289,10 @@ def revise(args, sources):
         source = sources[spec_id]
         payload = {"title": source["title"], "excerpt": source["excerpt"], "level": level}
         revision_context = {**payload, "previous_turns": original["turns"], "review": original["review"]}
-        turns, generator_model = request_validated(
+        turns, generator_model, generator_usage = request_validated(
             args.provider, args.model, REVISION_PROMPT, revision_context, 0.45, "turns", validate_turns,
         )
-        review, reviewer_model = request_validated(
+        review, reviewer_model, reviewer_usage = request_validated(
             reviewer_provider, args.reviewer_model, REVIEW_PROMPT, {**payload, "turns": turns},
             0.0, None, validate_review,
         )
@@ -292,6 +300,7 @@ def revise(args, sources):
             "id": row_id, "revises": original["id"], "spec_id": spec_id,
             "source_sha256": source["sha256"], "level": level, "turns": turns, "review": review,
             "generator": f"{args.provider}/{generator_model}", "reviewer": f"{reviewer_provider}/{reviewer_model}",
+            "usage": {"generator": generator_usage, "reviewer": reviewer_usage},
         })
         write_jsonl(args.candidates, candidates)
     return candidates

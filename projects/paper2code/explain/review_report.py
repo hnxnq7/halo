@@ -3,8 +3,8 @@
 from html import escape
 
 
-def write_review_report(path, rows, checks, *, blind=False):
-    accepted = sum(row["accepted"] for row in rows)
+def write_review_report(path, rows, checks, *, blind=False, criteria_text=None):
+    accepted = sum(bool(row["accepted"]) for row in rows)
     specs = len({row["spec_id"] for row in rows if row["accepted"]})
     content = [
         '<!doctype html><html lang="en"><meta charset="utf-8">',
@@ -17,8 +17,11 @@ def write_review_report(path, rows, checks, *, blind=False):
         '<main><h1>Explain-mode data review</h1>',
     ]
     if blind:
-        content.append('<p>Compare each exchange with its excerpt. Record pass or fail for grounding, usefulness, '
-                       'difficulty, and premature solution disclosure in the accompanying ratings CSV.</p>')
+        instructions = criteria_text or (
+            "Record pass or fail for grounding, usefulness, difficulty, and premature solution disclosure "
+            "in the accompanying ratings CSV."
+        )
+        content.append(f"<p>Compare each exchange with its excerpt. {escape(instructions)}</p>")
     else:
         content.extend([
             f'<p>{accepted} accepted across {specs} specs · {len(rows) - accepted} rejected</p>',
