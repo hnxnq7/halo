@@ -1,0 +1,36 @@
+# The configuration sft-rft2 ran with: configs/sft-inkling2-mini-lora.yaml with the overrides launch/train_sft.py
+# applies for `--run-name sft-rft2 --epochs 2 --learning-rate 5e-5` (grad_accum 4, lora_r 32), resolved into one file.
+# The dataset is pipeline/merge_rft.py's output: the rft.jsonl rows sampled from the base and from sft-rft.
+model_name_or_path: thinkingmachines/Inkling-2-Mini
+pad_token: <|endoftext|>
+moe_balancing: none
+use_peft: true
+lora_dropout: 0.0
+lora_target_modules: .*language_model\.layers\.\d+\.self_attn\.(q_proj|k_proj|v_proj|relative_position_bias|o_proj)\.linear
+dataset:
+- /mnt/halo/data/sft-rft2/sft.jsonl
+conversation_field: messages
+assistant_message_template: <|message_model|>
+test_size: 0.02
+dataset_num_proc: 16
+packing: true
+max_length: 8192
+per_device_train_batch_size: 1
+per_device_eval_batch_size: 1
+gradient_accumulation_steps: 4
+gradient_checkpointing_kwargs:
+  use_reentrant: true
+learning_rate: 5.0e-05
+lr_scheduler_type: cosine
+warmup_steps: 4
+num_train_epochs: 2.0
+output_dir: /mnt/halo/checkpoints/sft-rft2
+seed: 0
+save_total_limit: 1
+eval_strategy: 'no'
+logging_steps: 1
+lora_r: 32
+lora_alpha: 64
+save_strategy: epoch
+save_only_model: true
+report_to: none

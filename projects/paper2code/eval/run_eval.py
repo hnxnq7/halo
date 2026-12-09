@@ -1,6 +1,6 @@
 """Implement-mode eval: pass@1 on hidden tests, against any OpenAI-compatible server (vLLM).
 
-The judges run this on the base model and on ours, 3 seeds each, changing only --model and --seed.
+eval/score_model.py runs it for one model and one seed; compare models by changing only --model and --seed.
 
   python projects/paper2code/eval/run_eval.py \
       --items data/eval/implement.jsonl --server $VLLM_SERVER_URL --model <served model name> --seed 0

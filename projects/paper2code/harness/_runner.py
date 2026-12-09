@@ -1,10 +1,17 @@
 """Runs inside the sandbox. Usage: python -I _runner.py <workdir>. Prints one line: P2C_RESULT {json}."""
 import json
+import os
 import sys
 import traceback
 
 workdir = sys.argv[1]
 sys.path.insert(0, workdir)
+try:  # bound before the candidate is imported, so reassigning numpy's or json's attributes cannot change a verdict
+    import numpy as _np
+    _allclose, _asarray = _np.allclose, _np.asarray
+except ImportError:
+    _np = None
+_dumps, _write, _exit = json.dumps, os.write, os._exit
 
 
 def decode(v, ns=None):
@@ -25,10 +32,7 @@ def decode(v, ns=None):
 
 
 def close(a, b, rtol, atol):
-    try:
-        import numpy as np
-    except ImportError:
-        np = None
+    np = _np
     if isinstance(b, dict):
         return isinstance(a, dict) and a.keys() == b.keys() and all(close(a[k], b[k], rtol, atol) for k in b)
     if isinstance(b, (list, tuple)) and not (np is not None and hasattr(b, "shape")):
@@ -37,35 +41,43 @@ def close(a, b, rtol, atol):
         return isinstance(a, (list, tuple)) and len(a) == len(b) and all(close(x, y, rtol, atol) for x, y in zip(a, b))
     if np is not None:
         def to_np(x):  # .float() first: numpy has no bfloat16
-            return x.detach().float().cpu().numpy() if hasattr(x, "detach") else np.asarray(x, dtype=float)
+            return x.detach().float().cpu().numpy() if hasattr(x, "detach") else _asarray(x, dtype=float)
         try:
             a_arr, b_arr = to_np(a), to_np(b)
-            return a_arr.shape == b_arr.shape and bool(np.allclose(a_arr, b_arr, rtol=rtol, atol=atol, equal_nan=True))
+            return a_arr.shape == b_arr.shape and bool(_allclose(a_arr, b_arr, rtol=rtol, atol=atol, equal_nan=True))
         except (TypeError, ValueError):
             pass
     return a == b
 
 
+def report(res):
+    # os._exit skips atexit handlers, so nothing the candidate registered can print after the verdict
+    _write(1, ("\nP2C_RESULT " + _dumps(res) + "\n").encode())
+    _exit(0)
+
+
 def main():
-    spec = json.load(open(f"{workdir}/spec.json"))
+    with open(f"{workdir}/spec.json") as f:
+        spec = json.load(f)
+    os.remove(f"{workdir}/spec.json")  # the expected outputs never sit where the candidate can read them
+    expected = [case.pop("expected") for case in spec["cases"]]
     res = {"passed": 0, "total": len(spec["cases"]), "details": []}
     try:
         import candidate
         fn = getattr(candidate, spec["entry_point"])
     except Exception:
         res["error"] = "import: " + traceback.format_exc(limit=2)[-600:]
-        print("P2C_RESULT " + json.dumps(res))
-        return
+        report(res)
     for i, case in enumerate(spec["cases"]):
         try:
             ns = vars(candidate)
             got = fn(*decode(case.get("args", []), ns), **decode(case.get("kwargs", {}), ns))
-            ok = close(got, decode(case["expected"]), spec["rtol"], spec["atol"])
+            ok = close(got, decode(expected[i]), spec["rtol"], spec["atol"])
             res["details"].append({"case": i, "ok": bool(ok)})
             res["passed"] += int(bool(ok))
         except Exception as e:  # a failing case, not a crash of the whole run
             res["details"].append({"case": i, "ok": False, "exc": f"{type(e).__name__}: {e}"[:300]})
-    print("P2C_RESULT " + json.dumps(res))
+    report(res)
 
 
 main()

@@ -3,7 +3,7 @@
 The candidate code and a small runner go into a temp dir. The runner imports the candidate, calls the
 target function on each case's inputs, and compares with the expected outputs. It runs with `python -I`,
 a timeout and, when available, inside bubblewrap (bwrap) with no network and a read-only filesystem.
-bwrap works on the judges' nodes (Discord FAQ); on a laptop without it we fall back to a plain subprocess.
+bwrap isolates the candidate where it is installed; on a laptop without it we fall back to a plain subprocess.
 """
 from __future__ import annotations
 

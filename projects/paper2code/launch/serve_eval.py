@@ -38,7 +38,7 @@ volume = modal.Volume.from_name("halo-runs", create_if_missing=True, version=2)
 )
 def serve_and_eval(model: str, served_name: str, seed: int, limit: int, max_tokens: int, split: str,
                    adapter: str = "") -> str:
-    """Runs eval/score_model.py, the eval command the judges run, and keeps per-item results on the volume."""
+    """Runs eval/score_model.py, the project's eval command, and keeps per-item results on the volume."""
     import subprocess
     import sys
 
