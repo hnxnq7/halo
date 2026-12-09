@@ -9,6 +9,7 @@ import os
 import re
 import tempfile
 from pathlib import Path
+from time import sleep
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
@@ -108,13 +109,19 @@ def request_object(provider, model, system, payload, temperature):
         headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"},
         method="POST",
     )
-    try:
-        with urlopen(request, timeout=75) as response:
-            result = json.load(response)
-    except HTTPError as error:
-        raise ValueError(f"{provider} returned HTTP {error.code}") from None
-    except (URLError, TimeoutError):
-        raise ValueError(f"Could not reach {provider}") from None
+    for attempt in range(4):
+        try:
+            with urlopen(request, timeout=75) as response:
+                result = json.load(response)
+            break
+        except HTTPError as error:
+            if attempt == 3 or error.code not in {429, 503}:
+                raise ValueError(f"{provider} returned HTTP {error.code}") from None
+            retry_after = error.headers.get("Retry-After", "") if error.headers else ""
+            delay = min(30, int(retry_after)) if retry_after.isdecimal() else 2 ** (attempt + 1)
+            sleep(max(1, delay))
+        except (URLError, TimeoutError):
+            raise ValueError(f"Could not reach {provider}") from None
     try:
         choice = result["choices"][0]
         finish_reason = choice["finish_reason"]

@@ -1,6 +1,8 @@
 import json
 from argparse import Namespace
+from io import BytesIO
 from pathlib import Path
+from urllib.error import HTTPError
 
 import pytest
 
@@ -114,3 +116,22 @@ def test_blind_review_hides_decisions_and_detects_disagreement(tmp_path):
     source.write_text(source.read_text() + "\n")
     with pytest.raises(ValueError, match="does not match"):
         blind_review.compare(source, report)
+
+
+def test_openrouter_retries_rate_limits_and_requests_json(monkeypatch):
+    monkeypatch.setenv("OPENROUTER_API_KEY", "test-key")
+    waits = []
+    monkeypatch.setattr(dialogues, "sleep", waits.append)
+
+    def open_request(request, timeout):
+        assert timeout == 75
+        body = json.loads(request.data)
+        assert body["response_format"] == {"type": "json_object"}
+        if not waits:
+            raise HTTPError(request.full_url, 429, "rate limit", {"Retry-After": "2"}, None)
+        response = {"model": "resolved", "choices": [{"finish_reason": "stop", "message": {"content": "{}"}}]}
+        return BytesIO(json.dumps(response).encode())
+
+    monkeypatch.setattr(dialogues, "urlopen", open_request)
+    assert dialogues.request_object("openrouter", "model", "system", {"excerpt": "source"}, 0) == ({}, "resolved")
+    assert waits == [2]
