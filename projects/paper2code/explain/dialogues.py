@@ -44,9 +44,17 @@ Return only JSON with four boolean fields named grounded, useful, difficulty, no
 plus a short nonempty 'reason' string citing a concrete claim, hint or problem in this conversation."""
 
 
-def load_sources(spec_dir, eval_path):
+def load_sources(spec_dir, eval_path, eval_spec_dir=None):
     """Load paper specs, refusing paper IDs or source URLs reserved for evaluation."""
     eval_rows = json.loads(eval_path.read_text(encoding="utf-8"))
+    if eval_spec_dir is not None:
+        for path in sorted(eval_spec_dir.glob("*.yaml")):
+            item = yaml.safe_load(path.read_text(encoding="utf-8"))
+            paper = item.get("paper") or {}
+            eval_rows.append({
+                "arxiv": f"{paper.get('arxiv_id', '')} {paper.get('url', '')}",
+                "url": paper.get("url", ""), "code": (item.get("repo") or {}).get("url", ""),
+            })
     excluded_ids = {found for row in eval_rows for found in ARXIV.findall(str(row.get("arxiv", "")))}
     excluded_urls = {
         row[key].rstrip("/").lower() for row in eval_rows for key in ("code", "url") if row.get(key)
@@ -82,17 +90,21 @@ def request_object(provider, model, system, payload, temperature):
     api_key = os.getenv(key_name)
     if not api_key:
         raise ValueError(f"Set {key_name} to use {provider}")
+    body = {
+        "model": model,
+        "messages": [
+            {"role": "system", "content": system},
+            {"role": "user", "content": json.dumps(payload, ensure_ascii=False)},
+        ],
+        "temperature": temperature,
+        "max_tokens": 2200,
+    }
+    if provider == "openrouter":
+        body["response_format"] = {"type": "json_object"}
+        body["reasoning"] = {"effort": "low"}
     request = Request(
         url,
-        data=json.dumps({
-            "model": model,
-            "messages": [
-                {"role": "system", "content": system},
-                {"role": "user", "content": json.dumps(payload, ensure_ascii=False)},
-            ],
-            "temperature": temperature,
-            "max_tokens": 1600,
-        }).encode(),
+        data=json.dumps(body).encode(),
         headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"},
         method="POST",
     )
@@ -105,13 +117,34 @@ def request_object(provider, model, system, payload, temperature):
         raise ValueError(f"Could not reach {provider}") from None
     try:
         choice = result["choices"][0]
-        if choice["finish_reason"] != "stop":
-            raise ValueError("provider answer was incomplete")
+        finish_reason = choice["finish_reason"]
+        if finish_reason != "stop":
+            return None, finish_reason if finish_reason in {"length", "content_filter", "error"} else "unknown"
         content = choice["message"]["content"].strip()
         fenced = FENCE.fullmatch(content)
-        return json.loads(fenced[1] if fenced else content), result["model"]
+        decoded = json.loads(fenced[1] if fenced else content)
+        if isinstance(decoded, dict):
+            return decoded, result["model"]
     except (AttributeError, IndexError, KeyError, TypeError, ValueError):
-        raise ValueError(f"{provider} returned an incomplete or invalid JSON response") from None
+        pass
+    return None, "invalid JSON"
+
+
+def request_validated(provider, model, system, payload, temperature, field, validate):
+    last_error = "invalid response"
+    for _ in range(3):
+        result, revision = request_object(provider, model, system, payload, temperature)
+        if result is None:
+            last_error = revision
+            continue
+        try:
+            value = result[field] if field else result
+            validate(value)
+        except (KeyError, ValueError):
+            last_error = "response failed format validation"
+            continue
+        return value, revision
+    raise ValueError(f"{provider}/{model} could not produce a usable response ({last_error})")
 
 
 def validate_turns(turns):
@@ -201,13 +234,13 @@ def generate(args, sources):
             if row_id in completed:
                 continue
             payload = {"title": source["title"], "excerpt": source["excerpt"], "level": level}
-            draft, generator_model = request_object(args.provider, args.model, GENERATOR_PROMPT, payload, 0.65)
-            turns = draft["turns"]
-            validate_turns(turns)
-            review, reviewer_model = request_object(
-                reviewer_provider, args.reviewer_model, REVIEW_PROMPT, {**payload, "turns": turns}, 0.0,
+            turns, generator_model = request_validated(
+                args.provider, args.model, GENERATOR_PROMPT, payload, 0.65, "turns", validate_turns,
             )
-            validate_review(review)
+            review, reviewer_model = request_validated(
+                reviewer_provider, args.reviewer_model, REVIEW_PROMPT, {**payload, "turns": turns},
+                0.0, None, validate_review,
+            )
             candidates.append({
                 "id": row_id, "spec_id": spec_id, "source_sha256": source["sha256"], "level": level,
                 "turns": turns, "review": review, "generator": f"{args.provider}/{generator_model}",
@@ -222,6 +255,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--spec-dir", type=Path, default=DATA / "specs")
     parser.add_argument("--eval-candidates", type=Path, default=DATA / "eval_candidates.json")
+    parser.add_argument("--eval-spec-dir", type=Path, default=DATA / "eval_specs")
     subcommands = parser.add_subparsers(dest="command", required=True)
     draft = subcommands.add_parser("generate", help="Draft and separately review conversations through an API.")
     draft.add_argument("--provider", choices=PROVIDERS, required=True)
@@ -236,7 +270,7 @@ def main():
     export.add_argument("--output-dir", type=Path, required=True)
     args = parser.parse_args()
     try:
-        sources = load_sources(args.spec_dir, args.eval_candidates)
+        sources = load_sources(args.spec_dir, args.eval_candidates, args.eval_spec_dir)
         if args.command == "generate":
             candidates = generate(args, sources)
             print(f"{len(candidates)} candidate conversations at {args.candidates}")

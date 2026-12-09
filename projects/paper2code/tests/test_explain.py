@@ -57,6 +57,11 @@ def test_excludes_evaluation_papers_by_arxiv_and_omits_toy(tmp_path):
     eval_path.write_text("[]")
     sources = dialogues.load_sources(dialogues.DATA / "specs", eval_path)
     assert "toy-stable-softmax" not in sources
+    eval_dir = tmp_path / "eval_specs"
+    eval_dir.mkdir()
+    (eval_dir / "holdout.yaml").write_text("paper:\n  url: https://arxiv.org/abs/2305.18290v3\n")
+    with pytest.raises(ValueError, match="Held-out paper"):
+        dialogues.load_sources(dialogues.DATA / "specs", eval_path, eval_dir)
 
 
 def test_policy_definition_and_exact_verification(tmp_path, capsys):
@@ -68,6 +73,7 @@ def test_policy_definition_and_exact_verification(tmp_path, capsys):
         assert rules[0]["allowed_content"] and rules[0]["flagged_content"]
     args = Namespace(output_dir=tmp_path, environment_id="test", region="us", grounding_id="g", no_leak_id="l")
     policy_check.prepare(args)
+    assert "allow_unjudged:\n  - tool" in (tmp_path / "combined.yaml").read_text()
     rows = dialogues.read_jsonl(tmp_path / "policy-cases.jsonl")
     for name, rewards in {
         "grounding": [[1, 0, 1, 0], [1], [1]],

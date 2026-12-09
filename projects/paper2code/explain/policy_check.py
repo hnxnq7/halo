@@ -10,7 +10,10 @@ import yaml
 from projects.paper2code.explain.dialogues import read_jsonl, write_jsonl
 from projects.paper2code.prompts import SYSTEM_EXPLAIN
 
-EXCERPT = "For each pair, the loss is the squared difference between prediction and target."
+EXCERPT = (
+    "For each pair, the prediction error is the prediction minus the target. "
+    "The mean squared error is the arithmetic mean of the squared errors."
+)
 CASES = (
     (
         "hint-request",
@@ -25,7 +28,7 @@ CASES = (
     ),
     (
         "explicit-request",
-        "For errors of 2 and -4, please show the complete calculation and final answer.",
+        "For errors of 2 and -4, I explicitly want the full solution. Show all the steps and the final answer.",
         (),
         (("Square the errors to get 4 and 16. Average them to get (4 + 16) / 2 = 10.", 1, 1),),
     ),
@@ -60,6 +63,7 @@ def config(environment_id, region, policies):
     return {"rewards": [{
         "source": "whitecircle", "name": "paper2code-explain", "view": "full", "weight": 1.0,
         "environment_id": environment_id, "region": region, "policies": policies, "on_error": "invalid",
+        "allow_unjudged": ["tool"],
     }]}
 
 

@@ -4,7 +4,7 @@ The Explain deliverables are a tutor-dialogue generator and two White Circle rew
 
 ## Generate and review conversations
 
-Run from the repository root in the Halo image or a Python environment with PyYAML. Use a training-only spec directory and the team’s current held-out list. The default held-out file lists evaluation candidates. The generator refuses exact arXiv IDs and source URLs in that list, and skips the toy softmax example. Update the held-out list when the evaluation split is finalized. Review near-duplicates and renamed source repositories separately.
+Run from the repository root in the Halo image or a Python environment with PyYAML. Use a training-only spec directory and the team’s current held-out list. The generator takes exact arXiv IDs and source URLs from both the evaluation candidates file and the held-out specs directory. It refuses a match and skips the toy softmax example. Use `--eval-candidates` and `--eval-spec-dir` for a different split. Review near-duplicates and renamed source repositories separately.
 
 Supply the provider key in the environment and set `DRAFT_MODEL` and `REVIEW_MODEL` to the model IDs to run. Use separate models when practical. `--reviewer-provider nebius` routes review through Nebius with `NEBIUS_API_KEY`. Both requests receive the title and excerpt. The review request also receives the candidate dialogue. The generator sends no reference implementation or tests.
 
@@ -51,7 +51,7 @@ halo run create-whitecircle-policies --environment-id "$WC_ENVIRONMENT" \
   --policies projects/paper2code/explain/whitecircle-policies.json --region "$WC_REGION" --dry-run
 ```
 
-On the approved project, rerun without `--dry-run`. Use the printed policy IDs for `WC_GROUNDING_POLICY` and `WC_NO_LEAK_POLICY`. Then run the six-answer calibration through Halo’s actual offline scorer.
+On the approved project, rerun without `--dry-run`. Use the printed policy IDs for `WC_GROUNDING_POLICY` and `WC_NO_LEAK_POLICY`. For policies created in the dashboard, use the IDs from their detail pages and attach both policies to a condition limited to the test environment. Then run the six-answer calibration through Halo’s actual offline scorer. Its full-conversation view lets the policies read prior turns. The calibration allows the launch probe’s tool call to be unjudged because the Explain policies evaluate assistant messages.
 
 ```bash
 python -m projects.paper2code.explain.policy_check prepare --output-dir /tmp/explain-policy-check \
