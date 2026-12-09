@@ -1,0 +1,53 @@
+id: conformal-risk-control-lhat
+paper:
+  title: Conformal Risk Control (Angelopoulos, Bates, Fisch, Lei & Schuster, 2022)
+  arxiv_id: '2208.02814'
+  url: https://arxiv.org/abs/2208.02814
+  license: MIT (code)
+  field: statistics
+repo:
+  url: https://github.com/aangelopoulos/conformal-risk
+  commit: 3eff946390a8f188b1e5ab700fce21a66a215e7c
+  path: core/get_lhat.py
+  symbol: get_lhat
+excerpt: |
+  Conformal risk control generalizes conformal prediction from miscoverage to any monotone, bounded loss
+  L_i(lambda) in [0, B] that does not increase as lambda grows. With losses of n calibration points on a grid of lambda
+  values and empirical risk R_hat(lambda) = (1/n) sum_i L_i(lambda), choose
+    lambda_hat = inf { lambda : (n / (n + 1)) * R_hat(lambda) + B / (n + 1) <= alpha },
+  which guarantees E[L_{n+1}(lambda_hat)] <= alpha. The reference implementation scans a grid of lambdas ordered so
+  that the loss goes from small to large: it finds the first grid index where the adjusted risk reaches alpha
+  (>= alpha) and returns the lambda one step before it (index 0 at the least).
+signature: 'def get_lhat(calib_loss_table, lambdas, alpha, B=1):'
+docstring: 'calib_loss_table: numpy [n, n_lambdas] of losses, columns ordered from small to large loss; lambdas: numpy [n_lambdas].
+  Return the chosen lambda (a numpy scalar from lambdas).'
+entry_point: get_lhat
+prelude: |
+  import numpy as np
+reference: |
+  def get_lhat(calib_loss_table, lambdas, alpha, B=1):
+      n = calib_loss_table.shape[0]
+      rhat = calib_loss_table.mean(axis=0)
+      lhat_idx = max(np.argmax(((n/(n+1)) * rhat + B/(n+1) ) >= alpha) - 1, 0) # Can't be -1.
+      return lambdas[lhat_idx]
+make_inputs: |
+  def make_inputs(rng):
+      n, k = int(rng.integers(10, 60)), int(rng.integers(5, 30))
+      lambdas = np.linspace(1, 0, k)
+      thresholds = rng.uniform(0, 1, size=(n, 1))
+      table = (thresholds > lambdas[None, :]).astype(np.float64)   # loss grows as lambda shrinks
+      if rng.random() < 0.5:
+          table = table * rng.uniform(0.3, 1.0, size=(n, 1))
+      return {"args": [table, lambdas, float(rng.choice([0.05, 0.1, 0.2, 0.3]))], "kwargs": {"B": 1}}
+n_cases: 14
+rtol: 1.0e-12
+atol: 1.0e-12
+notes: Adjust the empirical risk as (n/(n+1)) * R_hat + B/(n+1), find the first grid column where it reaches alpha, and
+  step back one column (never below index 0). The grid runs from small to large loss, so the returned lambda is the last
+  one whose adjusted risk is still below alpha (or the first, if none is).
+solution: |
+  def get_lhat(calib_loss_table, lambdas, alpha, B=1):
+      n = calib_loss_table.shape[0]
+      adjusted = (n / (n + 1)) * calib_loss_table.mean(axis=0) + B / (n + 1)
+      first_bad = int(np.argmax(adjusted >= alpha))
+      return lambdas[max(first_bad - 1, 0)]

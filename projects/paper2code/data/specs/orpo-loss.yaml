@@ -1,0 +1,53 @@
+id: orpo-loss
+paper:
+  title: 'ORPO: Monolithic Preference Optimization without Reference Model (Hong et al., 2024)'
+  arxiv_id: '2403.07691'
+  url: https://arxiv.org/abs/2403.07691
+  license: Apache-2.0 (code)
+  field: ml
+repo:
+  url: https://github.com/xfactlab/orpo
+  commit: 208d2d648068e700cbb1ae0e8320b1dc99b014ec
+  path: src/orpo_trainer.py
+  symbol: ORPOTrainer.compute_loss
+excerpt: |
+  ORPO adds an odds-ratio penalty to the supervised fine-tuning loss. With P(y|x) the length-normalized
+  likelihood of a response (exp of its average per-token log-probability), the odds are odds(y|x) = P / (1 - P), and
+    L_OR = -log sigma( log( odds(y_w|x) / odds(y_l|x) ) ),
+    L_ORPO = L_SFT - lambda * log sigma( log odds ratio ),
+  where L_SFT is the negative log-likelihood of the chosen response. In log space with average log-probs a_w, a_l:
+  log odds ratio = (a_w - a_l) - (log(1 - exp(a_w)) - log(1 - exp(a_l))). The total is averaged over the batch.
+signature: 'def orpo_loss(pos_nll, pos_avg_logp, neg_avg_logp, alpha=0.1):'
+docstring: 'pos_nll: scalar tensor (the SFT loss on chosen responses); pos_avg_logp, neg_avg_logp: 1-D tensors of average
+  per-token log-probs (all < 0). alpha is lambda. Return the scalar loss in float32.'
+entry_point: orpo_loss
+prelude: |
+  import torch
+reference: |
+  # Wrapper (ours) around ORPOTrainer.compute_loss after the forward passes; it returns float32 instead of the
+  # trainer's final bfloat16 cast.
+  def orpo_loss(pos_nll, pos_avg_logp, neg_avg_logp, alpha=0.1):
+      pos_loss, pos_prob, neg_prob = pos_nll, pos_avg_logp, neg_avg_logp
+      # Calculate log odds
+      log_odds = (pos_prob - neg_prob) - (torch.log1p(-torch.exp(pos_prob)) - torch.log1p(-torch.exp(neg_prob)))
+      sig_ratio = torch.nn.functional.sigmoid(log_odds)
+      ratio = torch.log(sig_ratio)
+
+      # Calculate the Final Loss
+      loss = torch.mean(pos_loss - alpha * ratio)
+      return loss
+make_inputs: |
+  def make_inputs(rng):
+      n = int(rng.integers(1, 8))
+      t = lambda: torch.tensor(-rng.uniform(0.05, 3.0, size=n), dtype=torch.float32)
+      return {"args": [torch.tensor(float(rng.uniform(0.2, 3.0))), t(), t()], "kwargs": {"alpha": float(rng.choice([0.1, 0.25, 1.0]))}}
+n_cases: 12
+rtol: 1.0e-05
+atol: 1.0e-06
+notes: The odds use the length-normalized likelihood, so log(1 - P) is log1p(-exp(avg_logp)), computed stably. The penalty
+  is lambda * -log sigmoid(log odds ratio), added to the chosen response's NLL, and the result is the batch mean; the log
+  odds ratio is not the plain difference of average log-probs.
+solution: |
+  def orpo_loss(pos_nll, pos_avg_logp, neg_avg_logp, alpha=0.1):
+      log_odds = (pos_avg_logp - neg_avg_logp) - (torch.log1p(-torch.exp(pos_avg_logp)) - torch.log1p(-torch.exp(neg_avg_logp)))
+      return torch.mean(pos_nll - alpha * torch.nn.functional.logsigmoid(log_odds))

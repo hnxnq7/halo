@@ -1,0 +1,93 @@
+id: gptq-minmax-quantizer
+paper:
+  title: 'GPTQ: Accurate Post-Training Quantization for Generative Pre-trained Transformers (Frantar et al., 2023)'
+  arxiv_id: '2210.17323'
+  url: https://arxiv.org/abs/2210.17323
+  license: Apache-2.0 (code)
+  field: ml
+repo:
+  url: https://github.com/IST-DASLab/gptq
+  commit: 2d65066eeb06a5c9ff5184d8cebdf33662c67faf
+  path: quant.py
+  symbol: quantize, Quantizer.configure/find_params (perchannel weights, mse=False)
+excerpt: |
+  GPTQ quantizes each weight row with a uniform grid found by min-max: per output channel, take
+  xmin = min(0, min(w)) and xmax = max(0, max(w)) (the range always includes 0). With b bits, maxq = 2^b - 1.
+  Asymmetric: scale = (xmax - xmin) / maxq and zero = round(-xmin / scale). Symmetric: first set
+  xmax = max(|xmin|, xmax) and, where xmin < 0, xmin = -xmax; then scale = (xmax - xmin) / maxq and the zero point is
+  fixed at (maxq + 1) / 2. A row that is all zeros uses the range [-1, 1]. A value is quantized as
+  q = clamp(round(w / scale) + zero, 0, maxq) and dequantized as scale * (q - zero).
+signature: 'def gptq_quantize_weight(w, bits, sym):'
+docstring: 'w: float tensor [rows, cols]; per-row (per-channel) grids. Return (w_dequantized, scale, zero), with scale and
+  zero of shape [rows, 1].'
+entry_point: gptq_quantize_weight
+prelude: |
+  import numpy as np
+  import torch
+  import torch.nn as nn
+reference: |
+  def quantize(x, scale, zero, maxq):
+      if maxq < 0:
+          return (x > scale / 2).float() * scale + (x < zero / 2).float() * zero
+      q = torch.clamp(torch.round(x / scale) + zero, 0, maxq)
+      return scale * (q - zero)
+
+
+  # Wrapper (ours): Quantizer.configure(bits, perchannel=True, sym=sym, mse=False) and find_params(w, weight=True),
+  # with the module state replaced by locals, then quantize.
+  def gptq_quantize_weight(w, bits, sym):
+      maxq = torch.tensor(2 ** bits - 1)
+      x = w.flatten(1)
+      tmp = torch.zeros(x.shape[0], device=x.device)
+      xmin = torch.minimum(x.min(1)[0], tmp)
+      xmax = torch.maximum(x.max(1)[0], tmp)
+
+      if sym:
+          xmax = torch.maximum(torch.abs(xmin), xmax)
+          tmp = xmin < 0
+          if torch.any(tmp):
+              xmin[tmp] = -xmax[tmp]
+      tmp = (xmin == 0) & (xmax == 0)
+      xmin[tmp] = -1
+      xmax[tmp] = +1
+
+      scale = (xmax - xmin) / maxq
+      if sym:
+          zero = torch.full_like(scale, (maxq + 1) / 2)
+      else:
+          zero = torch.round(-xmin / scale)
+      scale = scale.reshape(-1, 1)
+      zero = zero.reshape(-1, 1)
+      return quantize(w, scale, zero, maxq), scale, zero
+make_inputs: |
+  def make_inputs(rng):
+      r, c = int(rng.integers(1, 5)), int(rng.integers(2, 9))
+      w = rng.normal(0, 1, size=(r, c))
+      if rng.random() < 0.3:
+          w[0] = np.abs(w[0])          # an all-positive row: the range still includes 0
+      if rng.random() < 0.2:
+          w[-1] = 0.0                  # an all-zero row
+      return {"args": [torch.tensor(w, dtype=torch.float32), int(rng.choice([2, 3, 4, 8])), bool(rng.random() < 0.5)]}
+n_cases: 14
+rtol: 1.0e-05
+atol: 1.0e-06
+notes: The min-max range is forced to include 0 (xmin <= 0 <= xmax) and an all-zero row falls back to [-1, 1]. Asymmetric
+  grids round the zero point; symmetric ones widen the range to [-max|w|, max|w|] and fix the zero point at (maxq + 1) /
+  2. Values are clamped to [0, maxq] after adding the zero point.
+solution: |
+  def gptq_quantize_weight(w, bits, sym):
+      maxq = 2 ** bits - 1
+      zeros = torch.zeros(w.shape[0])
+      xmin = torch.minimum(w.min(1).values, zeros)
+      xmax = torch.maximum(w.max(1).values, zeros)
+      if sym:
+          xmax = torch.maximum(xmin.abs(), xmax)
+          xmin = torch.where(xmin < 0, -xmax, xmin)
+      empty = (xmin == 0) & (xmax == 0)
+      xmin = torch.where(empty, torch.full_like(xmin, -1.0), xmin)
+      xmax = torch.where(empty, torch.full_like(xmax, 1.0), xmax)
+      scale = (xmax - xmin) / maxq
+      zero = torch.full_like(scale, (maxq + 1) / 2) if sym else torch.round(-xmin / scale)
+      scale, zero = scale[:, None], zero[:, None]
+      q = torch.clamp(torch.round(w / scale) + zero, 0, maxq)
+      return scale * (q - zero), scale, zero

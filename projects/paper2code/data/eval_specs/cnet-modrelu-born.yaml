@@ -1,0 +1,53 @@
+id: cnet-modrelu-born
+paper:
+  title: "Born Attention is Linear: Exact Sub-Quadratic Attention and Constant-State Inference (2026), CNet complex-valued networks"
+  arxiv_id: "2612.02459"
+  url: "https://arxiv.org/abs/2612.02459"
+  license: "MIT (code)"
+  field: ml
+  released: "2026-12"
+  code_first_commit: "2026-11-10"
+repo:
+  url: "https://github.com/crasmarum/CNet"
+  commit: "d221a9bb7dcf99f807c612a3d22df21baac9de67"
+  path: "examples/phase_generalisation.py"
+  symbol: "TiedRealNet.act, TiedRealNet.lin, born logits"
+excerpt: |
+  A complex layer W = A + iC acting on z = x + iy can be computed with real tensors only:
+    W z = (A x - C y) + i (C x + A y).
+  The modReLU activation rescales each complex unit by a gain that depends only on its modulus, with a learned
+  bias b acting on the modulus: modReLU(z) = ReLU(|z| + b) * z / |z|. In the real form the modulus is
+  r = sqrt(x^2 + y^2 + eps^2) and the gain is g = ReLU(r + b) / (r + eps), applied to both x and y.
+  The output head reads class probabilities by the Born rule p_k = |z_k|^2 / sum_j |z_j|^2, returned as logits
+  log(|z_k|^2 + 1e-8) so that a softmax cross-entropy normalizes them.
+signature: "def complex_block(x, y, A, C, b, A_out, C_out, eps=1e-6):"
+docstring: >-
+  x, y: [N, n] real and imaginary inputs; A, C: [h, n] and b: [h] for one hidden complex layer followed by modReLU;
+  A_out, C_out: [k, h] for the output complex layer (no activation). Return the Born logits, shape [N, k].
+entry_point: complex_block
+prelude: |
+  import torch
+  import torch.nn.functional as F
+reference: |
+  def lin(x, y, A, C):                       # (A + iC)(x + iy) = (Ax - Cy) + i(Cx + Ay)
+      return x @ A.T - y @ C.T, x @ C.T + y @ A.T
+
+  def act(x, y, b, eps=1e-6):
+      r = torch.sqrt(x * x + y * y + eps * eps)
+      g = F.relu(r + b) / (r + eps)
+      return x * g, y * g
+
+  # Wrapper (ours): one hidden layer of TiedRealNet.forward, then the output layer and Born logits.
+  def complex_block(x, y, A, C, b, A_out, C_out, eps=1e-6):
+      x, y = act(*lin(x, y, A, C), b, eps)
+      x, y = lin(x, y, A_out, C_out)
+      return torch.log(x * x + y * y + 1e-8)
+make_inputs: |
+  def make_inputs(rng):
+      n_rows, n, h, k = int(rng.integers(1, 4)), int(rng.integers(1, 5)), int(rng.integers(1, 6)), int(rng.integers(2, 5))
+      t = lambda *s, scale=1.0: torch.tensor(rng.normal(0, scale, size=s), dtype=torch.float32)
+      return {"args": [t(n_rows, n), t(n_rows, n), t(h, n, scale=0.7), t(h, n, scale=0.7), t(h, scale=0.8),
+                       t(k, h, scale=0.7), t(k, h, scale=0.7)]}
+n_cases: 10
+rtol: 1.0e-4
+atol: 1.0e-5

@@ -56,3 +56,16 @@ make_inputs: |
 n_cases: 10
 rtol: 1.0e-6
 atol: 1.0e-6
+notes: >-
+  The shift is done with a reshape, not a gather: pad one zero column on the left, view the [q, k+1] array as
+  [k+1, q], drop the first row and view it back as [q, k]. Wrapped positions then hold values from the next row
+  (later masked), not zeros. zero_triu keeps the lower triangle offset by k - q.
+solution: |
+  def rel_shift(x, zero_triu=False):
+      q, k = x.size(0), x.size(1)
+      zero_pad = torch.zeros((q, 1, *x.size()[2:]), dtype=x.dtype)
+      x_padded = torch.cat([zero_pad, x], dim=1).view(k + 1, q, *x.size()[2:])
+      x = x_padded[1:].reshape(q, k, *x.size()[2:])
+      if zero_triu:
+          x = x * torch.tril(torch.ones(q, k), k - q)[:, :, None, None]
+      return x

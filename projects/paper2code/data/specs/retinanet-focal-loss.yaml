@@ -60,3 +60,21 @@ make_inputs: |
 n_cases: 12
 rtol: 1.0e-5
 atol: 1.0e-6
+notes: >-
+  The cross-entropy term comes from the logits (binary_cross_entropy_with_logits) for stability, and is
+  multiplied by (1 - p_t)^gamma. alpha is class-dependent: alpha for positives and 1 - alpha for negatives,
+  applied only when alpha >= 0.
+solution: |
+  def sigmoid_focal_loss(inputs, targets, alpha=-1, gamma=2, reduction="none"):
+      inputs, targets = inputs.float(), targets.float()
+      p = torch.sigmoid(inputs)
+      ce = F.binary_cross_entropy_with_logits(inputs, targets, reduction="none")
+      p_t = p * targets + (1 - p) * (1 - targets)
+      loss = ce * (1 - p_t) ** gamma
+      if alpha >= 0:
+          loss = (alpha * targets + (1 - alpha) * (1 - targets)) * loss
+      if reduction == "mean":
+          return loss.mean()
+      if reduction == "sum":
+          return loss.sum()
+      return loss

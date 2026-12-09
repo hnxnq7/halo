@@ -82,3 +82,14 @@ make_inputs: |
 n_cases: 20
 rtol: 1.0e-5
 atol: 1.0e-6
+notes: >-
+  The order matters: the sign is taken of the interpolation c = beta1*m + (1-beta1)*g using the old momentum,
+  and only afterwards is m updated with beta2. Weight decay is decoupled: theta is shrunk by eta*lambda*theta,
+  separately from the sign step.
+solution: |
+  def lion_step(param, grad, exp_avg, lr=1e-4, betas=(0.9, 0.99), weight_decay=0.0):
+      beta1, beta2 = betas
+      c = beta1 * exp_avg + (1 - beta1) * grad
+      new_param = param * (1 - lr * weight_decay) - lr * torch.sign(c)
+      new_exp_avg = beta2 * exp_avg + (1 - beta2) * grad
+      return new_param, new_exp_avg

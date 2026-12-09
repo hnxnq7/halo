@@ -1,0 +1,91 @@
+id: consistency-scalings
+paper:
+  title: Consistency Models (Song et al., 2023)
+  arxiv_id: '2303.01469'
+  url: https://arxiv.org/abs/2303.01469
+  license: MIT (code)
+  field: ml
+repo:
+  url: https://github.com/openai/consistency_models
+  commit: e32b69ee436d518377db86fb2127a3972d0d8716
+  path: cm/karras_diffusion.py
+  symbol: get_scalings, get_scalings_for_boundary_condition, get_sigmas_karras
+excerpt: |
+  A consistency model is parameterized as f(x, sigma) = c_skip(sigma) x + c_out(sigma) F(c_in(sigma) x, sigma), with
+  scalings chosen so that f is the identity at the smallest noise level sigma_min (the boundary condition):
+    c_skip(sigma) = sigma_data^2 / ((sigma - sigma_min)^2 + sigma_data^2),
+    c_out(sigma)  = (sigma - sigma_min) * sigma_data / sqrt(sigma^2 + sigma_data^2),
+    c_in(sigma)   = 1 / sqrt(sigma^2 + sigma_data^2).
+  (The EDM denoiser instead uses c_skip = sigma_data^2 / (sigma^2 + sigma_data^2) and c_out = sigma * sigma_data /
+  sqrt(sigma^2 + sigma_data^2).) Sampling uses the Karras noise levels
+    sigma_i = (sigma_max^(1/rho) + i/(n-1) * (sigma_min^(1/rho) - sigma_max^(1/rho)))^rho,  i = 0..n-1,
+  followed by a final 0.
+signature: 'def cm_scalings_and_sigmas(sigma, n, sigma_min=0.002, sigma_max=80.0, sigma_data=0.5, rho=7.0, boundary=True):'
+docstring: 'sigma: 1-D float tensor of noise levels. Return (c_skip, c_out, c_in, sigmas): the three scalings at sigma (boundary-condition
+  form if boundary, else the EDM form), and the n + 1 Karras levels ending in 0.'
+entry_point: cm_scalings_and_sigmas
+prelude: |
+  import numpy as np
+  import torch as th
+reference: |
+  def get_scalings(sigma, sigma_data):
+      c_skip = sigma_data**2 / (sigma**2 + sigma_data**2)
+      c_out = sigma * sigma_data / (sigma**2 + sigma_data**2) ** 0.5
+      c_in = 1 / (sigma**2 + sigma_data**2) ** 0.5
+      return c_skip, c_out, c_in
+
+
+  def get_scalings_for_boundary_condition(sigma, sigma_data, sigma_min):
+      c_skip = sigma_data**2 / (
+          (sigma - sigma_min) ** 2 + sigma_data**2
+      )
+      c_out = (
+          (sigma - sigma_min)
+          * sigma_data
+          / (sigma**2 + sigma_data**2) ** 0.5
+      )
+      c_in = 1 / (sigma**2 + sigma_data**2) ** 0.5
+      return c_skip, c_out, c_in
+
+
+  def append_zero(x):
+      return th.cat([x, x.new_zeros([1])])
+
+
+  def get_sigmas_karras(n, sigma_min, sigma_max, rho=7.0, device="cpu"):
+      ramp = th.linspace(0, 1, n)
+      min_inv_rho = sigma_min ** (1 / rho)
+      max_inv_rho = sigma_max ** (1 / rho)
+      sigmas = (max_inv_rho + ramp * (min_inv_rho - max_inv_rho)) ** rho
+      return append_zero(sigmas).to(device)
+
+  # Wrapper (ours): the KarrasDenoiser methods with its fields as arguments, plus the sampler's schedule.
+  def cm_scalings_and_sigmas(sigma, n, sigma_min=0.002, sigma_max=80.0, sigma_data=0.5, rho=7.0, boundary=True):
+      if boundary:
+          c = get_scalings_for_boundary_condition(sigma, sigma_data, sigma_min)
+      else:
+          c = get_scalings(sigma, sigma_data)
+      return (*c, get_sigmas_karras(n, sigma_min, sigma_max, rho))
+make_inputs: |
+  def make_inputs(rng):
+      sigma = th.tensor(np.exp(rng.uniform(np.log(0.002), np.log(80.0), size=int(rng.integers(1, 6)))), dtype=th.float32)
+      return {"args": [sigma, int(rng.integers(2, 12))],
+              "kwargs": {"sigma_data": float(rng.choice([0.5, 1.0])), "rho": float(rng.choice([7.0, 3.0])),
+                         "boundary": bool(rng.random() < 0.6)}}
+n_cases: 12
+rtol: 1.0e-05
+atol: 1.0e-06
+notes: The boundary-condition form shifts sigma by sigma_min in c_skip and in the numerator of c_out, but not in c_in or
+  in the denominator of c_out, so f(x, sigma_min) = x exactly. The Karras grid interpolates linearly in sigma^(1/rho) from
+  sigma_max down to sigma_min and appends a final 0.
+solution: |
+  def cm_scalings_and_sigmas(sigma, n, sigma_min=0.002, sigma_max=80.0, sigma_data=0.5, rho=7.0, boundary=True):
+      shift = sigma_min if boundary else 0.0
+      norm = (sigma ** 2 + sigma_data ** 2) ** 0.5
+      c_skip = sigma_data ** 2 / ((sigma - shift) ** 2 + sigma_data ** 2)
+      c_out = (sigma - shift) * sigma_data / norm
+      c_in = 1 / norm
+      ramp = th.linspace(0, 1, n)
+      hi, lo = sigma_max ** (1 / rho), sigma_min ** (1 / rho)
+      sigmas = th.cat([(hi + ramp * (lo - hi)) ** rho, th.zeros(1)])
+      return c_skip, c_out, c_in, sigmas

@@ -1,0 +1,74 @@
+id: lod-split-append-merge
+paper:
+  title: 'Level of Detail Attention: Allocating Resolution Instead of Sparsity (2026)'
+  arxiv_id: '2612.06330'
+  url: https://arxiv.org/abs/2612.06330
+  license: Apache-2.0 (code)
+  field: ml
+  released: 2026-12
+  code_first_commit: '2026-12-06'
+repo:
+  url: https://github.com/featherless-ai/LoD-paper
+  commit: 8a47a3117d659138d0f8b20f1170ccb4b0b6db00
+  path: language-lod/lod_attention/_tensor_ops.py
+  symbol: split_append_merge_indices
+excerpt: |
+  LoD (level-of-detail) attention summarizes the remote context as a set of regions. Each region stores the sum of its keys, the sum of its values, its population (count) and the sum of its member keys' RMS norms; its centroid key and value are the sums divided by max(count, 1). Attention is exact for a few selected regions, approximate (centroid-level) for the rest, and exact over a local window, and the pieces are combined through log-sum-exp.
+
+  Growing the state. The number of regions grows with the context (about 16 sqrt(T)), so each new block of keys is
+  split: up to append_count keys become new regions and the rest are merged into existing ones. The keys appended are
+  the most novel: those whose maximum dot product with any reference key of the existing state is smallest. Concretely,
+  append_count is clamped to [0, n]; the keys are ordered by that maximum similarity, ascending; the first append_count
+  are appended and the remainder merged, each index list sorted by position. Edge cases: no new keys gives two empty
+  lists; append_count = 0 merges everything; append_count = n appends everything; if the state has no reference keys
+  yet, the LAST append_count positions are appended and the earlier ones merged.
+signature: 'def split_append_merge(block_keys, append_count, reference_keys):'
+docstring: block_keys [b, h, n, d]; reference_keys [b, h, m, d] (m may be 0). Return (appended, merged), long index tensors
+  [b, h, a] and [b, h, n - a] of positions in the block.
+entry_point: split_append_merge
+prelude: |
+  import torch
+reference: |
+  def all_indices(x, length):
+      return (
+          torch.arange(length, device=x.device, dtype=torch.long)
+          .view(1, 1, length)
+          .expand(int(x.size(0)), int(x.size(1)), length)
+      )
+
+
+  def split_append_merge_indices(block_keys, append_count, reference_keys):
+      length = int(block_keys.size(2))
+      append_count = min(max(int(append_count), 0), length)
+      merge_count = length - append_count
+      every = all_indices(block_keys, length)
+      empty = every[:, :, :0]
+      if length == 0:
+          return empty, empty
+      if append_count == 0:
+          return empty, every
+      if merge_count == 0:
+          return every, empty
+      if int(reference_keys.size(2)) == 0:
+          return every[:, :, merge_count:], every[:, :, :merge_count]
+      with torch.no_grad():
+          similarity = torch.matmul(
+              block_keys, reference_keys.transpose(-1, -2)
+          ).float().amax(dim=-1)
+          ordered = torch.argsort(similarity, dim=-1, descending=False)
+          appended, _ = torch.sort(ordered[..., :append_count], dim=-1)
+          merged, _ = torch.sort(ordered[..., append_count:], dim=-1)
+      return appended, merged
+
+  # Wrapper (ours): the function under a shorter name.
+  def split_append_merge(block_keys, append_count, reference_keys):
+      return split_append_merge_indices(block_keys, append_count, reference_keys)
+make_inputs: |
+  def make_inputs(rng):
+      b, h, n, d = int(rng.integers(1, 3)), int(rng.integers(1, 3)), int(rng.integers(0, 9)), int(rng.integers(2, 5))
+      m = int(rng.choice([0, 1, 4]))
+      f = lambda *s: torch.tensor(rng.normal(size=s), dtype=torch.float32)
+      return {"args": [f(b, h, n, d), int(rng.integers(-1, n + 2)), f(b, h, m, d)]}
+n_cases: 16
+rtol: 0
+atol: 0

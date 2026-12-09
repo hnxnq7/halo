@@ -9,7 +9,7 @@ update this file in the same commit as the manifest, and state no number here th
 - Model: thinkingmachines/Inkling-2-Mini
 - Category (optimization tracks): n/a
 - Reference row (optimization tracks): n/a
-- Best-use tracks: <!-- modal, baseten, nebius, openrouter, firecrawl, lovable, white-circle, or none -->
+- Best-use tracks: modal
 - Team lead: @hnxnq7
 - Branch of the public fork that holds the final code: work
 
@@ -17,24 +17,32 @@ update this file in the same commit as the manifest, and state no number here th
 
 <!-- Three to six sentences: what you changed, where in Halo, and why it is better. -->
 
-Work in progress. A LoRA fine-tune of Inkling-2-Mini with Halo that helps people understand research papers and
-reproduce them in code, in two modes: `implement` turns a paper's algorithm or equation into code that passes
-hidden tests built from the authors' own implementation, and `explain` tutors with grounded explanations and
-guiding questions instead of handing over the solution. Training is LoRA SFT, then offline GRPO with test pass
-rates and White Circle policies as rewards. The code is in `projects/paper2code/`.
+Inkling-2-Mini, post-trained with Halo to turn a research paper's description of an algorithm into code that agrees
+with the authors' own implementation. For 35 algorithms from permissively licensed research code (ML, numerical
+methods, statistics, computational biology), the model writes implementations, each is run against hidden tests built
+from the reference code on fresh inputs, and the 378 completions that pass every test, reasoning kept, train a LoRA
+on the text attention (rejection-sampled SFT, `launch/grpo.py` then `launch/train_sft.py`). Training on answers with
+the reasoning stripped made the model worse, so the training data keeps the model's own reasoning. vLLM's Inkling 2
+build does not load a merged save, so `pipeline/patch_release.py` folds the adapter into a copy of the release.
+Code: `projects/paper2code/`.
 
 ## Result
 
-<!-- The headline number without and with your change, the unit, and the conditions that fix it: GPU type and
-count, model, sequence length, batch size, seed, repeats. Then one line per measured point, slowdowns included. -->
+Held-out implement items passed (every hidden test passes), of 20, mean over eval seeds 0-5: **14.67 → 16.0**.
+20 functions from papers whose code is newer than Inkling-2-Mini; vLLM (halo:vllm-0.34.0rc1.dev1133) on 1x H200,
+temperature 0.6, max_tokens 8192; training seed 0.
+
+- Per eval seed, base → ours: 15 → 16, 15 → 17, 14 → 16, 15 → 17, 15 → 15, 14 → 15
+- Mean fraction of hidden tests passed: 0.787 → 0.846
 
 ## How to reproduce
 
 ```bash
-# the one command from run.command in submission.yaml
+python3 projects/paper2code/eval/score_model.py --model thinkingmachines/Inkling-2-Mini --seed 0
 ```
 
-<!-- GPUs it needs, the GPU type you measured on, and how many minutes it takes. -->
+Runs in Halo's Inkling 2 vLLM image (`public.ecr.aws/whitecircle/halo:vllm-0.34.0rc1.dev1133`) on one 96 GB+ GPU;
+measured on H200. `--model` takes the base or our checkpoint, `--seed` 0 to 5.
 
 ## What it builds on
 
@@ -42,7 +50,9 @@ count, model, sequence length, batch size, seed, repeats. Then one line per meas
 
 ## Limits
 
-<!-- Where it does not help, what it costs, what you did not test. -->
+- 20 held-out items is a small set: the gain is about 1.3 items on average, and on one seed of six it is 0.
+- Single Python functions only, not whole repositories; explain mode and a White Circle policy reward are not trained.
+- Offline GRPO, on the base or stacked on SFT, did not beat this SFT model in our runs.
 
 ## Acknowledgment
 

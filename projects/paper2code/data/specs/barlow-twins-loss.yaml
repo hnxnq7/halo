@@ -59,3 +59,16 @@ make_inputs: |
 n_cases: 10
 rtol: 1.0e-4
 atol: 1.0e-5
+notes: >-
+  Each dimension is standardized over the batch the way BatchNorm does in training: batch mean, biased variance
+  and eps = 1e-5. The cross-correlation divides by the batch size N, the diagonal is pushed to 1 and the off-
+  diagonal to 0, weighted by lambda.
+solution: |
+  def barlow_twins_loss(z1, z2, lambd=0.0051):
+      n = z1.shape[0]
+      def standardize(z):
+          return (z - z.mean(0)) / torch.sqrt(z.var(0, unbiased=False) + 1e-5)
+      c = standardize(z1).T @ standardize(z2) / n
+      on_diag = ((torch.diagonal(c) - 1) ** 2).sum()
+      off_diag = (c ** 2).sum() - (torch.diagonal(c) ** 2).sum()
+      return on_diag + lambd * off_diag

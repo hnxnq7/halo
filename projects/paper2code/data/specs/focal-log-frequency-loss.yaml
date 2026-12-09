@@ -1,0 +1,107 @@
+id: focal-log-frequency-loss
+paper:
+  title: Balancing Frequencies and Pixels in Flow Matching (NeurIPS 2026)
+  arxiv_id: '2609.02748'
+  url: https://arxiv.org/abs/2609.02748
+  license: MIT (code)
+  field: ml
+repo:
+  url: https://github.com/lucasdegeorge/fv-loss
+  commit: 2af2e3f3d38c6a53675e2dc78a8c19886900ba8d
+  path: fv_loss.py
+  symbol: FocalFrequencyLoss, FrequencyPixelLoss.get_lambda
+excerpt: |
+  The focal log-frequency loss (f-loss) compares the x-prediction and the clean image in the frequency domain. Both are
+  transformed with the orthonormal 2-D DFT (in float32). Per frequency, the distance is
+  d = (|F_pred - F_target|^2 + 1e-8)^(alpha/2). A spectrum weight w = d / (max of d over the H x W frequencies of the
+  same image and channel + 1e-8) focuses on hard frequencies; w is clamped to [0, 1], NaN or Inf weights become 0,
+  and w is treated as a constant (no gradient). The loss is mean(w * log1p(d)) over everything, times a timestep
+  weight: the batch mean of 1 / ((1 - t)^2 + 1e-8), where 1 - t is clamped below at t_eps (t = 1 is clean). The total
+  is multiplied by loss_weight.
+  The fv-loss curriculum mixes it with the pixel v-loss using lambda(s) = sigmoid((pivot - s) / tau), computed as
+  1 / (1 + exp(e)) with e = (s - pivot) / tau clamped to [-500, 500].
+signature: 'def f_loss_and_lambda(pred, target, timesteps, step, loss_weight=100.0, alpha=1.0, t_eps=0.05, pivot=200000,
+  tau=20000.0):'
+docstring: 'pred, target: float tensors [N, C, H, W]; timesteps: [N]; step: int. Return (f_loss, lam): the f-loss as a float32
+  scalar tensor (times loss_weight, without casting to bfloat16) and the curriculum weight as a float.'
+entry_point: f_loss_and_lambda
+prelude: |
+  import math
+  import torch
+  import torch.fft
+reference: |
+  def loss_formulation(recon_freq, real_freq, one_minus_t, alpha):
+      # Continuous dynamic spectrum distance
+      matrix_tmp = (recon_freq - real_freq) ** 2
+      matrix_tmp = (
+          torch.sqrt(matrix_tmp[..., 0] + matrix_tmp[..., 1] + 1e-8) ** alpha
+      )
+
+      # Normalize the spectrum weight matrix (stop-gradient)
+      weight_tmp = matrix_tmp / (
+          matrix_tmp.max(-1).values.max(-1).values[:, :, None, None] + 1e-8
+      )
+
+      weight_tmp[torch.isnan(weight_tmp)] = 0.0
+      weight_tmp[torch.isinf(weight_tmp)] = 0.0
+      weight_tmp = torch.clamp(weight_tmp, min=0.0, max=1.0)
+      weight_matrix = weight_tmp.clone().detach()
+
+      # Logarithmic compression
+      matrix_tmp = torch.log1p(matrix_tmp)
+
+      # Dynamic spectrum weighting (Hadamard product)
+      loss = weight_matrix * matrix_tmp
+
+      # Timestep weighting: batch-averaged 1/(1-t)^2 rescales the batch-averaged loss
+      t_weight = (1.0 / (one_minus_t**2 + 1e-8)).mean()
+
+      return torch.mean(loss) * t_weight
+
+
+  def tensor2freq(x):
+      freq = torch.fft.fft2(x, norm="ortho")
+      return torch.view_as_real(freq)
+
+
+  def get_lambda(step, pivot, tau):
+      exponent = max(-500.0, min(500.0, (step - pivot) / tau))
+      return 1.0 / (1.0 + math.exp(exponent))
+
+  # Wrapper (ours): FocalFrequencyLoss.forward without the final bfloat16 cast, plus the curriculum weight.
+  def f_loss_and_lambda(pred, target, timesteps, step, loss_weight=100.0, alpha=1.0, t_eps=0.05, pivot=200000, tau=20000.0):
+      t = timesteps.view(-1, 1, 1, 1)
+      one_minus_t = (1.0 - t).clamp_min(t_eps)
+      pred_freq = tensor2freq(pred.to(torch.float32))
+      target_freq = tensor2freq(target.to(torch.float32))
+      loss = loss_formulation(pred_freq, target_freq, one_minus_t, alpha)
+      return loss * loss_weight, get_lambda(step, pivot, tau)
+make_inputs: |
+  def make_inputs(rng):
+      n, c, h, w = int(rng.integers(1, 3)), int(rng.integers(1, 3)), int(rng.integers(2, 6)), int(rng.integers(2, 6))
+      t = lambda: torch.tensor(rng.normal(size=(n, c, h, w)), dtype=torch.float32)
+      ts = torch.tensor(rng.uniform(0, 1, size=n), dtype=torch.float32)
+      if rng.random() < 0.3:
+          ts[0] = 1.0     # the clean end: 1 - t is clamped at t_eps
+      step = int(rng.choice([0, 150000, 200000, 260000, 10 ** 8]))
+      return {"args": [t(), t(), ts, step], "kwargs": {"alpha": float(rng.choice([1.0, 2.0, 0.5]))}}
+n_cases: 12
+rtol: 0.0001
+atol: 1.0e-05
+notes: Use the orthonormal 2-D DFT, and normalize the weight per image and channel by the max over the H x W frequencies,
+  not over the whole batch. The distance gets log1p compression but the weight does not, and the weight is detached. The
+  timestep factor is the batch mean of 1/((1 - t)^2 + 1e-8) with 1 - t floored at t_eps. The curriculum weight is a logistic
+  in the step, clamped to avoid overflow.
+solution: |
+  def f_loss_and_lambda(pred, target, timesteps, step, loss_weight=100.0, alpha=1.0, t_eps=0.05, pivot=200000, tau=20000.0):
+      fp = torch.fft.fft2(pred.float(), norm="ortho")
+      ft = torch.fft.fft2(target.float(), norm="ortho")
+      diff = fp - ft
+      d = torch.sqrt(diff.real ** 2 + diff.imag ** 2 + 1e-8) ** alpha
+      w = d / (d.amax(dim=(-2, -1), keepdim=True) + 1e-8)
+      w = torch.nan_to_num(w, nan=0.0, posinf=0.0, neginf=0.0).clamp(0.0, 1.0).detach()
+      one_minus_t = (1.0 - timesteps).clamp_min(t_eps)
+      t_weight = (1.0 / (one_minus_t ** 2 + 1e-8)).mean()
+      loss = (w * torch.log1p(d)).mean() * t_weight * loss_weight
+      e = max(-500.0, min(500.0, (step - pivot) / tau))
+      return loss, 1.0 / (1.0 + math.exp(e))

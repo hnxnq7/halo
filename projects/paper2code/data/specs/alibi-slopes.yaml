@@ -37,3 +37,10 @@ make_inputs: |
 n_cases: 6
 rtol: 1.0e-9
 atol: 1.0e-12
+notes: >-
+  Both the first slope and the ratio are 2^(-8/n), so the i-th slope (counting from 0) is (2^(-8/n))^(i+1); for
+  8 heads that gives 1/2, 1/4, ..., 1/256. A sequence starting at 1 is off by one factor.
+solution: |
+  def get_slopes(n):
+      start = 2 ** (-8 / n)
+      return [start ** (i + 1) for i in range(n)]

@@ -1,0 +1,85 @@
+{
+  "split": "data/eval_specs (20 items from papers whose code is newer than Inkling-2-Mini)",
+  "metric": "items passed (all hidden tests) per seed; mean fraction of tests passed",
+  "conditions": "vLLM halo:vllm-0.34.0rc1.dev1133 on 1x H200, temperature 0.6, max_tokens 8192, seeds 0-5",
+  "runs": {
+    "inkling-2-mini-base": {
+      "passed": [
+        15,
+        15,
+        14,
+        15,
+        15,
+        14
+      ],
+      "mean_passed": 14.67,
+      "mean_test_frac": 0.787
+    },
+    "sft-v1": {
+      "passed": [
+        10,
+        10,
+        11
+      ],
+      "seeds": [
+        0,
+        1,
+        2
+      ],
+      "mean_test_frac": 0.543,
+      "note": "answers without reasoning plus UltraChat; most failures are answers that never leave the thinking channel"
+    },
+    "sft-rft": {
+      "passed": [
+        18,
+        17,
+        13,
+        13,
+        18,
+        18
+      ],
+      "mean_passed": 16.16,
+      "mean_test_frac": 0.855,
+      "note": "LoRA SFT on 189 of the base model's own fully passing completions, reasoning kept"
+    },
+    "grpo-base": {
+      "passed": [
+        15,
+        16,
+        14,
+        17,
+        17,
+        17
+      ],
+      "mean_passed": 16.0,
+      "mean_test_frac": 0.852,
+      "note": "offline GRPO (dapo, z_norm) on 49 base-model groups of 8 with test-fraction rewards"
+    },
+    "grpo-rft": {
+      "passed": [
+        15,
+        19,
+        16,
+        13,
+        17,
+        13
+      ],
+      "mean_passed": 15.5,
+      "mean_test_frac": 0.832,
+      "note": "offline GRPO on top of sft-rft, 45 groups of 8 sampled from sft-rft"
+    },
+    "sft-rft2": {
+      "passed": [
+        16,
+        17,
+        16,
+        17,
+        15,
+        15
+      ],
+      "mean_passed": 16.0,
+      "mean_test_frac": 0.846,
+      "note": "LoRA SFT from the base on 378 fully passing completions (189 from the base, 189 from sft-rft)"
+    }
+  }
+}

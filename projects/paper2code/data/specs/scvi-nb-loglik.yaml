@@ -1,0 +1,66 @@
+id: scvi-nb-loglik
+paper:
+  title: Deep generative modeling for single-cell transcriptomics (Lopez et al., 2018), scVI
+  arxiv_id: ''
+  url: https://www.nature.com/articles/s41592-018-0229-2
+  license: BSD-3-Clause (code)
+  field: computational-biology
+repo:
+  url: https://github.com/scverse/scvi-tools
+  commit: 2fc9d5dae43b7fd615d3b30f9f7d9db9f659f712
+  path: src/scvi/distributions/_negative_binomial.py
+  symbol: log_nb_positive, _log_nb_rates
+excerpt: |
+  scVI models each gene's UMI count x in a cell with a negative binomial in the mean / inverse-dispersion
+  parameterization, mean mu > 0 and inverse dispersion theta > 0:
+    log NB(x; mu, theta) = theta * log(theta / (theta + mu)) + x * log(mu / (theta + mu))
+                           + log Gamma(x + theta) - log Gamma(theta) - log Gamma(x + 1).
+  For numerical stability the two rate terms are computed as -log1p(mu / (theta + eps)) and
+  -log1p(theta / (mu + eps)) with eps = 1e-8, which avoids subtracting two nearly equal logarithms when mu >> theta.
+signature: 'def log_nb_positive(x, mu, theta, eps=1e-8):'
+docstring: 'x, mu, theta: float tensors of the same shape (counts, means, inverse dispersions). Return the elementwise log-likelihood,
+  same shape.'
+entry_point: log_nb_positive
+prelude: |
+  import numpy as np
+  import torch
+reference: |
+  def _log_nb_rates(mu, theta, eps=1e-8):
+      log_theta_rate = -torch.log1p(mu / (theta + eps))
+      log_mu_rate = -torch.log1p(theta / (mu + eps))
+      return log_theta_rate, log_mu_rate
+
+
+  def log_nb_positive(x, mu, theta, eps=1e-8):
+      lgamma = torch.lgamma
+      log_theta_rate, log_mu_rate = _log_nb_rates(mu, theta, eps)
+      res = (
+          theta * log_theta_rate
+          + x * log_mu_rate
+          + lgamma(x + theta)
+          - lgamma(theta)
+          - lgamma(x + 1)
+      )
+      return res
+make_inputs: |
+  def make_inputs(rng):
+      shape = (int(rng.integers(1, 4)), int(rng.integers(1, 6)))
+      mu = rng.lognormal(0, 1.5, size=shape)
+      x = rng.poisson(mu).astype(np.float64)
+      theta = rng.lognormal(0, 1.0, size=shape)
+      if rng.random() < 0.3:
+          mu = mu * 1e4      # mu >> theta, where the stable form matters
+      f = lambda a: torch.tensor(a, dtype=torch.float32)
+      return {"args": [f(x), f(mu), f(theta)]}
+n_cases: 12
+rtol: 0.0001
+atol: 0.0001
+notes: Use the mean / inverse-dispersion form; the rate terms log(theta/(theta+mu)) and log(mu/(theta+mu)) are each computed
+  as -log1p(ratio) with eps only in the ratio's denominator, not as a difference of logs. The Gamma terms are lgamma(x +
+  theta) - lgamma(theta) - lgamma(x + 1).
+solution: |
+  def log_nb_positive(x, mu, theta, eps=1e-8):
+      log_theta_rate = -torch.log1p(mu / (theta + eps))
+      log_mu_rate = -torch.log1p(theta / (mu + eps))
+      return (theta * log_theta_rate + x * log_mu_rate
+              + torch.lgamma(x + theta) - torch.lgamma(theta) - torch.lgamma(x + 1))

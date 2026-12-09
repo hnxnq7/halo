@@ -1,0 +1,92 @@
+id: scvi-zinb-loglik
+paper:
+  title: Deep generative modeling for single-cell transcriptomics (Lopez et al., 2018), scVI
+  arxiv_id: ''
+  url: https://www.nature.com/articles/s41592-018-0229-2
+  license: BSD-3-Clause (code)
+  field: computational-biology
+repo:
+  url: https://github.com/scverse/scvi-tools
+  commit: 2fc9d5dae43b7fd615d3b30f9f7d9db9f659f712
+  path: src/scvi/distributions/_negative_binomial.py
+  symbol: log_zinb_positive
+excerpt: |
+  To model dropouts, scVI uses a zero-inflated negative binomial: with probability rho the count is a structural
+  zero, otherwise it is drawn from NB(mu, theta). The dropout probability is given by its logit pi, rho = sigmoid(pi).
+    x = 0:  log( rho + (1 - rho) * NB(0; mu, theta) )
+    x > 0:  log(1 - rho) + log NB(x; mu, theta)
+  with NB(0) = (theta / (theta + mu))^theta. Everything is computed in log space with softplus, using
+  log sigmoid(z) = -softplus(-z): log(1 - rho) = -pi - softplus(-pi), and the zero case becomes
+  softplus(-pi + theta * log(theta/(theta+mu))) - softplus(-pi). The rate terms use the same stable -log1p form as
+  the plain NB (eps = 1e-8). If theta is 1-D it is one value per gene, shared by all cells.
+signature: 'def log_zinb_positive(x, mu, theta, pi, eps=1e-8):'
+docstring: 'x, mu, pi: float tensors [cells, genes]; theta: [cells, genes] or [genes]. Return the elementwise log-likelihood.
+  Treat x < eps as a zero count and x > eps as positive.'
+entry_point: log_zinb_positive
+prelude: |
+  import numpy as np
+  import torch
+  import torch.nn.functional as F
+reference: |
+  def _log_nb_rates(mu, theta, eps=1e-8):
+      log_theta_rate = -torch.log1p(mu / (theta + eps))
+      log_mu_rate = -torch.log1p(theta / (mu + eps))
+      return log_theta_rate, log_mu_rate
+
+
+  def log_zinb_positive(x, mu, theta, pi, eps=1e-8):
+      lgamma = torch.lgamma
+      # theta is the dispersion rate. If .ndimension() == 1, it is shared for all cells (regardless
+      # of batch or labels)
+      if theta.ndimension() == 1:
+          theta = theta.view(1, theta.size(0))  # In this case, we reshape theta for broadcasting
+
+      # Uses log(sigmoid(x)) = -softplus(-x)
+      softplus_pi = F.softplus(-pi)
+      log_theta_rate, log_mu_rate = _log_nb_rates(mu, theta, eps)
+      pi_theta_log = -pi + theta * log_theta_rate
+
+      case_zero = F.softplus(pi_theta_log) - softplus_pi
+      mul_case_zero = torch.mul((x < eps).type(torch.float32), case_zero)
+
+      case_non_zero = (
+          -softplus_pi
+          + pi_theta_log
+          + x * log_mu_rate
+          + lgamma(x + theta)
+          - lgamma(theta)
+          - lgamma(x + 1)
+      )
+      mul_case_non_zero = torch.mul((x > eps).type(torch.float32), case_non_zero)
+
+      res = mul_case_zero + mul_case_non_zero
+
+      return res
+make_inputs: |
+  def make_inputs(rng):
+      c, g = int(rng.integers(1, 4)), int(rng.integers(1, 6))
+      mu = rng.lognormal(0, 1.2, size=(c, g))
+      x = rng.poisson(mu).astype(np.float64)
+      x[rng.random(size=(c, g)) < 0.3] = 0.0
+      theta = rng.lognormal(0, 1.0, size=(g,) if rng.random() < 0.4 else (c, g))
+      pi = rng.normal(0, 2, size=(c, g))
+      f = lambda a: torch.tensor(a, dtype=torch.float32)
+      return {"args": [f(x), f(mu), f(theta), f(pi)]}
+n_cases: 12
+rtol: 0.0001
+atol: 0.0001
+notes: pi is the logit of the dropout probability, so log(rho) = -softplus(-pi) and log(1 - rho) = -pi - softplus(-pi).
+  The zero case mixes both sources of zeros, log(rho + (1 - rho) NB(0)) = softplus(-pi + theta log(theta/(theta+mu))) -
+  softplus(-pi); positive counts add log(1 - rho) to the NB log-likelihood. A 1-D theta broadcasts over cells.
+solution: |
+  def log_zinb_positive(x, mu, theta, pi, eps=1e-8):
+      if theta.dim() == 1:
+          theta = theta[None, :]
+      log_theta_rate = -torch.log1p(mu / (theta + eps))
+      log_mu_rate = -torch.log1p(theta / (mu + eps))
+      sp = F.softplus(-pi)
+      pi_theta_log = -pi + theta * log_theta_rate
+      zero_case = F.softplus(pi_theta_log) - sp
+      nonzero_case = (-sp + pi_theta_log + x * log_mu_rate
+                      + torch.lgamma(x + theta) - torch.lgamma(theta) - torch.lgamma(x + 1))
+      return (x < eps).float() * zero_case + (x > eps).float() * nonzero_case

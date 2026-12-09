@@ -3,10 +3,10 @@
 Run from the repository root (no local GPU needed):
     modal run projects/paper2code/launch/serve_eval.py                        # base Inkling-2-Mini, seed 0
     modal run projects/paper2code/launch/serve_eval.py --seed 1 --limit 5     # quick check
+    modal run projects/paper2code/launch/serve_eval.py --split train         # the training specs instead
 
-It builds every spec in data/specs/ into a test item, starts `vllm serve`, waits for /health, asks the model
-to implement each item and runs the hidden tests. It prints the eval summary and writes per-item results to
-the Modal volume "halo-runs" under /evals/.
+It runs eval/score_model.py (the eval command, which serves the model and scores data/eval_specs/, or data/specs/
+with --split train) in Halo's vLLM image and writes per-item results to the Modal volume "halo-runs" under /evals/.
 """
 from pathlib import Path
 
@@ -36,57 +36,28 @@ volume = modal.Volume.from_name("halo-runs", create_if_missing=True, version=2)
     secrets=[modal.Secret.from_name("huggingface-secret")],
     timeout=3 * 3600,
 )
-def serve_and_eval(model: str, served_name: str, seed: int, limit: int, max_tokens: int) -> str:
-    import glob
-    import json
+def serve_and_eval(model: str, served_name: str, seed: int, limit: int, max_tokens: int, split: str,
+                   adapter: str = "") -> str:
+    """Runs eval/score_model.py, the eval command the judges run, and keeps per-item results on the volume."""
     import subprocess
     import sys
-    import time
-    import urllib.request
 
-    import yaml
-
-    sys.path.insert(0, "/root/paper2code")
-    from pipeline.build_item import build
-
-    items_path = Path("/tmp/items.jsonl")
-    specs = sorted(p for p in glob.glob("/root/paper2code/data/specs/*.yaml") if "example-" not in p)
-    items_path.write_text("\n".join(json.dumps(build(yaml.safe_load(Path(p).read_text()), seed=seed)) for p in specs))
-    print(f"built {len(specs)} items (seed {seed})")
-
-    server = subprocess.Popen([
-        "vllm", "serve", model, "--served-model-name", served_name, "--port", "8000",
-        "--max-model-len", "16384", "--gpu-memory-utilization", "0.85",
-        "--reasoning-parser", "inkling", "--trust-remote-code",
-    ])
-    deadline = time.time() + 45 * 60
-    while True:
-        if server.poll() is not None:
-            raise RuntimeError(f"vllm serve exited with code {server.returncode} before it was healthy")
-        try:
-            if urllib.request.urlopen("http://localhost:8000/health", timeout=5).status == 200:
-                break
-        except Exception:
-            pass
-        if time.time() > deadline:
-            raise TimeoutError("vllm serve was not healthy after 45 minutes")
-        time.sleep(10)
-    print("server healthy")
-
-    out = f"/mnt/halo/evals/{served_name}-seed{seed}.jsonl"
+    out = f"/mnt/halo/evals/{served_name}-{split}-seed{seed}.jsonl"
     Path(out).parent.mkdir(parents=True, exist_ok=True)
-    cmd = [sys.executable, "/root/paper2code/eval/run_eval.py", "--items", str(items_path),
-           "--server", "http://localhost:8000", "--model", served_name, "--seed", str(seed),
-           "--max-tokens", str(max_tokens), "--out", out]
+    cmd = [sys.executable, "/root/paper2code/eval/score_model.py", "--model", model, "--served-name", served_name,
+           "--seed", str(seed), "--split", split, "--max-tokens", str(max_tokens), "--out", out]
     if limit:
         cmd += ["--limit", str(limit)]
-    summary = subprocess.run(cmd, capture_output=True, text=True, check=True).stdout
-    server.terminate()
+    if adapter:
+        cmd += ["--adapter", adapter]
+    result = subprocess.run(cmd, capture_output=True, text=True)
     volume.commit()
-    return summary
+    if result.returncode != 0:
+        raise RuntimeError(f"score_model.py failed ({result.returncode}):\n{result.stderr[-4000:]}")
+    return result.stdout
 
 
 @app.local_entrypoint()
 def main(model: str = "thinkingmachines/Inkling-2-Mini", served_name: str = "inkling-2-mini-base",
-         seed: int = 0, limit: int = 0, max_tokens: int = 8192) -> None:
-    print(serve_and_eval.remote(model, served_name, seed, limit, max_tokens))
+         seed: int = 0, limit: int = 0, max_tokens: int = 8192, split: str = "eval", adapter: str = "") -> None:
+    print(serve_and_eval.spawn(model, served_name, seed, limit, max_tokens, split, adapter))

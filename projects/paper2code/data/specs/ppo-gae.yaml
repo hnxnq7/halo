@@ -1,0 +1,71 @@
+id: ppo-gae
+paper:
+  title: High-Dimensional Continuous Control Using Generalized Advantage Estimation (Schulman et al., 2016), as in PPO2
+  arxiv_id: '1506.02438'
+  url: https://arxiv.org/abs/1506.02438
+  license: MIT (code)
+  field: ml
+repo:
+  url: https://github.com/openai/baselines
+  commit: ea25b9e8b234e6ee1bca43083f8f3cf974143998
+  path: baselines/ppo2/runner.py
+  symbol: Runner.run (advantage computation)
+excerpt: |
+  Generalized advantage estimation with discount gamma and parameter lambda:
+    delta_t = r_t + gamma * V(s_{t+1}) * (1 - done_{t+1}) - V(s_t),
+    A_t = delta_t + gamma * lambda * (1 - done_{t+1}) * A_{t+1},
+  computed backwards over a rollout of T steps for every parallel environment. Here done_t marks that the
+  observation at step t starts a new episode, so the bootstrap and the recursion are cut across an episode
+  boundary. After the last step, the value of the next observation and its done flag come from the environment's
+  current state. The returns used as value targets are A_t + V(s_t).
+signature: 'def gae(rewards, values, dones, last_values, last_dones, gamma, lam):'
+docstring: 'numpy float arrays: rewards, values, dones of shape [T, n_envs] (dones[t] = observation t starts an episode);
+  last_values, last_dones of shape [n_envs]. Return (advantages, returns), both [T, n_envs].'
+entry_point: gae
+prelude: |
+  import numpy as np
+reference: |
+  # Wrapper (ours): the advantage block of Runner.run with its rollout arrays as arguments.
+  def gae(rewards, values, dones, last_values, last_dones, gamma, lam):
+      mb_rewards, mb_values, mb_dones = rewards, values, dones
+      nsteps = mb_rewards.shape[0]
+      # discount/bootstrap off value fn
+      mb_returns = np.zeros_like(mb_rewards)
+      mb_advs = np.zeros_like(mb_rewards)
+      lastgaelam = 0
+      for t in reversed(range(nsteps)):
+          if t == nsteps - 1:
+              nextnonterminal = 1.0 - last_dones
+              nextvalues = last_values
+          else:
+              nextnonterminal = 1.0 - mb_dones[t+1]
+              nextvalues = mb_values[t+1]
+          delta = mb_rewards[t] + gamma * nextvalues * nextnonterminal - mb_values[t]
+          mb_advs[t] = lastgaelam = delta + gamma * lam * nextnonterminal * lastgaelam
+      mb_returns = mb_advs + mb_values
+      return mb_advs, mb_returns
+make_inputs: |
+  def make_inputs(rng):
+      t, n = int(rng.integers(1, 8)), int(rng.integers(1, 4))
+      f = lambda *s: rng.normal(size=s)
+      dones = (rng.random(size=(t, n)) < 0.25).astype(np.float64)
+      return {"args": [f(t, n), f(t, n), dones, f(n), (rng.random(size=n) < 0.25).astype(np.float64),
+                       float(rng.choice([0.99, 0.9])), float(rng.choice([0.95, 0.0, 1.0]))]}
+n_cases: 12
+rtol: 1.0e-09
+atol: 1.0e-12
+notes: Go backwards through time. The mask that cuts bootstrapping uses the done flag of the NEXT step (done_{t+1}, or the
+  environment's current flag after the last step), because done_t means observation t starts a new episode. The same mask
+  cuts the lambda recursion. Returns are advantages plus values.
+solution: |
+  def gae(rewards, values, dones, last_values, last_dones, gamma, lam):
+      T = rewards.shape[0]
+      adv = np.zeros_like(rewards)
+      running = 0.0
+      for t in range(T - 1, -1, -1):
+          next_values = last_values if t == T - 1 else values[t + 1]
+          not_done = 1.0 - (last_dones if t == T - 1 else dones[t + 1])
+          delta = rewards[t] + gamma * next_values * not_done - values[t]
+          running = delta + gamma * lam * not_done * running
+          adv[t] = running
+      return adv, adv + values

@@ -1,0 +1,55 @@
+id: pond-dmd-target
+paper:
+  title: "DiffusionPOND: Scalable and Online Reinforcement Learning for Few-step Diffusion (2026)"
+  arxiv_id: "2612.03900"
+  url: "https://arxiv.org/abs/2612.03900"
+  license: "Apache-2.0 (code)"
+  field: ml
+  released: "2026-12-03"
+  code_first_commit: "2026-12-03"
+repo:
+  url: "https://github.com/Tencent-TEXCH/DiffusionPOND"
+  commit: "d642f14d4477bfd5932b7709262ac1b7b0c94e6a"
+  path: "src/visual_rl/algorithms/pond.py"
+  symbol: "dmd_target"
+excerpt: |
+  The distribution-matching (DMD) term moves the few-step generator toward the real data score. With the flow
+  convention z = (1 - sigma) x0 + sigma * noise and x0 = z - sigma * v, take the generator's sample x, its noised
+  version z at time sigma, and the velocities predicted there by the fake (online) model and by the real (teacher)
+  model. Let x0_real = z - sigma * v_real. The update direction is
+    d = sigma * (v_fake - v_real) * w,    w = 1 / (mean |x - x0_real| + 1e-6),
+  where the mean is over all non-batch dimensions of each sample, so w normalizes the step per sample.
+  The pseudo-target is x + d with no gradient through it, and the reported score gap is the RMS of d over
+  every element.
+signature: "def dmd_target(generated, noisy, time, fake_velocity, real_velocity):"
+docstring: >-
+  generated, noisy, fake_velocity, real_velocity: float tensors [B, ...]; time: [B] (sigma per sample). Work in
+  float32. Return (target, gap): the detached pseudo-target, shaped like generated, and the scalar RMS of the
+  direction d.
+entry_point: dmd_target
+prelude: |
+  import torch
+reference: |
+  def dmd_target(generated, noisy, time, fake_velocity, real_velocity):
+      """Return DMD pseudo-target and score-gap RMS normalized by 1/mean|x - x0_real|, moving the generator toward the real score."""
+      t = time.float().view(-1, *([1] * (generated.ndim - 1)))
+      real_x0 = noisy.float() - t * real_velocity.float()
+      weight = (
+          (generated.detach().float() - real_x0)
+          .abs()
+          .mean(dim=tuple(range(1, generated.ndim)), keepdim=True)
+          .add(1e-6)
+          .reciprocal()
+      )
+      direction = t * (fake_velocity.float() - real_velocity.float()) * weight
+      return generated.detach().float() + direction.detach(), direction.square().mean().sqrt()
+make_inputs: |
+  def make_inputs(rng):
+      b = int(rng.integers(1, 4))
+      shape = (b,) + tuple(int(s) for s in rng.integers(1, 4, size=int(rng.integers(1, 4))))
+      t = lambda: torch.tensor(rng.normal(size=shape), dtype=torch.float32)
+      sigma = torch.tensor(rng.uniform(0.05, 0.95, size=b), dtype=torch.float32)
+      return {"args": [t(), t(), sigma, t(), t()]}
+n_cases: 10
+rtol: 1.0e-5
+atol: 1.0e-6

@@ -53,3 +53,13 @@ make_inputs: |
 n_cases: 10
 rtol: 1.0e-9
 atol: 1.0e-12
+notes: >-
+  The score measures how far the label falls outside the predicted interval, max(lower - y, y - upper), negative
+  when it is inside. q_hat is the corrected "higher" quantile at ceil((n+1)(1-alpha))/n, and both ends of each
+  interval move outward by q_hat (inward when q_hat is negative).
+solution: |
+  def cqr_intervals(cal_lower, cal_upper, cal_labels, val_lower, val_upper, alpha):
+      n = cal_labels.shape[0]
+      scores = np.maximum(cal_lower - cal_labels, cal_labels - cal_upper)
+      qhat = np.quantile(scores, np.ceil((n + 1) * (1 - alpha)) / n, method="higher")
+      return qhat, [val_lower - qhat, val_upper + qhat]

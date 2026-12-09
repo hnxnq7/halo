@@ -1,0 +1,68 @@
+id: macaq-hadamard-transform
+paper:
+  title: "Diff4Diff: Differential Activation Quantization for Diffusion Transformers (2026), MACaQ quantizer"
+  arxiv_id: "2611.36272"
+  url: "https://arxiv.org/abs/2611.36272"
+  license: "Apache-2.0 (code)"
+  field: ml
+  released: "2026-11 (after Nov 20)"
+  code_first_commit: "2026-11-10"
+repo:
+  url: "https://github.com/huawei-csl/MACaQ"
+  commit: "7bf8e7642d9f47536f552881e1c2e2afc15a6bba"
+  path: "llamacpp/llama.cpp/macaq_math.py; quantize/macaq_balance.py"
+  symbol: "macaq_hadamard, macaq_transform_weight, balance_pre_scale_from_diag"
+excerpt: |
+  Before 4-bit quantization, MACaQ balances and rotates each linear layer's weight W [out, n_in]. The
+  activation-aware pre-scale for input channel j is
+    p_j = w_std_j^alpha / act_rms_j^(1 - alpha),   act_rms_j = sqrt(sum_x2_j / T),
+  where w_std_j is the standard deviation of column j of W (Bessel-corrected, floored at 1e-8), sum_x2_j the
+  accumulated squared activations of channel j over T tokens (T floored at 1, act_rms^2 floored at 1e-12), and p is
+  clamped to [1e-4, 1e4]. The weight is divided by p column-wise and then rotated within contiguous blocks of b
+  input channels by the normalized Sylvester-Hadamard matrix H_b, whose (i, j) entry is (-1)^{popcount(i AND j)} /
+  sqrt(b): each row's block x becomes x @ H_b.
+signature: "def macaq_balance_and_rotate(w, sum_x2, n_tokens, had_block, alpha=0.75):"
+docstring: >-
+  w: float tensor [out, n_in] with n_in divisible by had_block (a power of two); sum_x2: [n_in]. Compute in float32
+  and return (pre_scale, rotated_weight).
+entry_point: macaq_balance_and_rotate
+prelude: |
+  import math
+  import torch
+reference: |
+  def balance_pre_scale_from_diag(W, sum_x2, n_tokens, alpha=0.75):
+      w_std = W.float().std(dim=0).clamp_min(1e-8)
+      act_rms = (sum_x2.float() / max(float(n_tokens), 1.0)).clamp_min(1e-12).sqrt()
+      return (w_std.pow(alpha) / act_rms.pow(1.0 - alpha)).clamp(1e-4, 1e4)
+
+
+  def macaq_hadamard(b):
+      H = torch.tensor([[(-1) ** bin(i & j).count('1') for j in range(b)]
+                        for i in range(b)], dtype=torch.float32)
+      return H / math.sqrt(b)
+
+
+  def macaq_transform_weight(w, pre_scale, had_block):
+      out, n_in = w.shape
+      if pre_scale.shape[0] != n_in:
+          raise ValueError(f'pre_scale has {pre_scale.shape[0]} entries, expected {n_in}')
+      if n_in % had_block:
+          raise ValueError(f'input width {n_in} is not a multiple of {had_block}')
+      scaled = w.float() / pre_scale.float()
+      H = macaq_hadamard(had_block).to(scaled.device)
+      return (scaled.reshape(out, n_in // had_block, had_block) @ H).reshape(out, n_in)
+
+  # Wrapper (ours): the pre-scale, then the rotation, as calibration chains them.
+  def macaq_balance_and_rotate(w, sum_x2, n_tokens, had_block, alpha=0.75):
+      p = balance_pre_scale_from_diag(w, sum_x2, n_tokens, alpha)
+      return p, macaq_transform_weight(w, p, had_block)
+make_inputs: |
+  def make_inputs(rng):
+      b = int(2 ** rng.integers(0, 4))
+      out, n_in = int(rng.integers(2, 5)), b * int(rng.integers(1, 4))
+      w = torch.tensor(rng.normal(0, 0.5, size=(out, n_in)), dtype=torch.float32)
+      sum_x2 = torch.tensor(rng.uniform(0.01, 50, size=n_in), dtype=torch.float32)
+      return {"args": [w, sum_x2, int(rng.choice([0, 1, 64, 4096])), b], "kwargs": {"alpha": float(rng.choice([0.75, 0.5, 1.0]))}}
+n_cases: 12
+rtol: 1.0e-5
+atol: 1.0e-6

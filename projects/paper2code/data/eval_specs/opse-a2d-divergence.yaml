@@ -1,0 +1,58 @@
+id: opse-a2d-divergence
+paper:
+  title: "Zero-Data On-Policy Self-Evolution of Large Language Models (2026)"
+  arxiv_id: "2612.00577"
+  url: "https://arxiv.org/abs/2612.00577"
+  license: "MIT (code)"
+  field: ml
+  released: "2026-12"
+  code_first_commit: "2026-11-28"
+repo:
+  url: "https://github.com/GasolSun36/OPSE"
+  commit: "23bc6a279ccbfc9b086e7bcf583b1cc722d92c2e"
+  path: "opse/common/divergence.py"
+  symbol: "per_token"
+excerpt: |
+  The generator is rewarded for questions where the student most needs the teacher (Ask-to-Distill, A2D). One
+  response is scored under the student prompt (logits l_S) and under the teacher prompt (logits l_T). At each
+  position t, with p_S = softmax(l_S) and p_T = softmax(l_T) (cut to the shorter vocabulary of the two first):
+    U_t     = top_k(p_S) U top_k(p_T)
+    delta_t = KL(p~_T || p~_S),  where p~ restricts p to U_t and renormalizes it
+    omega_t = sum over v in top_k(p_S) of p_T(v)        (raw, unrenormalized teacher mass on the student's top-k)
+  A2D = mean_t delta_t * omega_t, and the selection score is KL = mean_t delta_t. Floor probabilities at 1e-12
+  inside logs and renormalization denominators.
+signature: "def per_token(ls, lt, topk=16):"
+docstring: >-
+  ls, lt: float tensors [n, V_S] and [n, V_T] of raw logits for n positions. Return (delta, omega), each of shape
+  [n], computed in float32.
+entry_point: per_token
+prelude: |
+  import torch
+reference: |
+  def per_token(ls, lt, topk=16):
+      V = min(ls.shape[-1], lt.shape[-1])
+      ls, lt = ls[..., :V], lt[..., :V]
+      ps = torch.log_softmax(ls.float(), -1).exp()
+      pt = torch.log_softmax(lt.float(), -1).exp()
+      A = ps.topk(topk, -1).indices
+      B = pt.topk(topk, -1).indices
+      C = pt.gather(1, A).sum(-1)                      # omega: raw teacher mass on the student's top-k
+      mask = torch.zeros_like(ps, dtype=torch.bool)
+      mask.scatter_(1, A, True)
+      mask.scatter_(1, B, True)
+      psU = torch.where(mask, ps, torch.zeros_like(ps))
+      ptU = torch.where(mask, pt, torch.zeros_like(pt))
+      psU = psU / psU.sum(-1, keepdim=True).clamp_min(1e-12)
+      ptU = ptU / ptU.sum(-1, keepdim=True).clamp_min(1e-12)
+      term = ptU * (ptU.clamp_min(1e-12).log() - psU.clamp_min(1e-12).log())
+      D = torch.where(mask, term, torch.zeros_like(term)).sum(-1)
+      return D, C
+make_inputs: |
+  def make_inputs(rng):
+      n, v = int(rng.integers(1, 5)), int(rng.integers(12, 40))
+      ls = torch.tensor(rng.normal(0, 2, size=(n, v)), dtype=torch.float32)
+      lt = torch.tensor(rng.normal(0, 2, size=(n, v + int(rng.integers(0, 4)))), dtype=torch.float32)
+      return {"args": [ls, lt], "kwargs": {"topk": int(rng.integers(2, 8))}}
+n_cases: 10
+rtol: 1.0e-4
+atol: 1.0e-6

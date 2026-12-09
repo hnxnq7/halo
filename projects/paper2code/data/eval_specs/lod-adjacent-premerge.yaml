@@ -1,0 +1,79 @@
+id: lod-adjacent-premerge
+paper:
+  title: 'Level of Detail Attention: Allocating Resolution Instead of Sparsity (2026)'
+  arxiv_id: '2612.06330'
+  url: https://arxiv.org/abs/2612.06330
+  license: Apache-2.0 (code)
+  field: ml
+  released: 2026-12
+  code_first_commit: '2026-12-06'
+repo:
+  url: https://github.com/featherless-ai/LoD-paper
+  commit: 8a47a3117d659138d0f8b20f1170ccb4b0b6db00
+  path: language-lod/lod_attention/_tensor_ops.py
+  symbol: premerge_adjacent_state_inputs
+excerpt: |
+  LoD (level-of-detail) attention summarizes the remote context as a set of regions. Each region stores the sum of its keys, the sum of its values, its population (count) and the sum of its member keys' RMS norms; its centroid key and value are the sums divided by max(count, 1). Attention is exact for a few selected regions, approximate (centroid-level) for the rest, and exact over a local window, and the pieces are combined through log-sum-exp.
+
+  Adjacent premerge. Before semantic assignment, the optimized engine can shrink a block of new keys by a power-of-two
+  factor f in {1, 2, 4, 8, 16, 32}: runs of f consecutive positions are pooled into one candidate whose key and value
+  are the SUMS of the run's keys and values (zero-padding the final partial run), and whose count is f, or the length of
+  the partial run for the last group. Each original position records its group, floor(position / f). An unsupported
+  factor or key and value lengths that differ raise ValueError.
+signature: 'def premerge_adjacent(key, value, factor):'
+docstring: key [b, h, n, d], value [b, h, n, dv]. Return (grouped_key [b, h, G, d], grouped_value [b, h, G, dv], count [b,
+  h, G, 1] float32, membership [b, h, n] long), G = ceil(n / factor).
+entry_point: premerge_adjacent
+prelude: |
+  import torch
+  import torch.nn.functional as F
+reference: |
+  def sum_adjacent_groups(tensor, factor):
+      if factor == 1:
+          return tensor
+      length = int(tensor.size(2))
+      groups = (length + factor - 1) // factor
+      padded = groups * factor
+      if padded != length:
+          tensor = F.pad(tensor, (0, 0, 0, padded - length))
+      return tensor.reshape(
+          *tensor.shape[:2], groups, factor, int(tensor.size(-1))
+      ).sum(dim=3)
+
+
+  def premerge_adjacent_state_inputs(key, value, factor):
+      if factor not in {1, 2, 4, 8, 16, 32}:
+          raise ValueError("adjacent premerge factor must be a power of two through 32")
+      length = int(key.size(2))
+      if length != int(value.size(2)):
+          raise ValueError("adjacent state K/V lengths differ")
+      grouped_key = sum_adjacent_groups(key, factor)
+      grouped_value = sum_adjacent_groups(value, factor)
+      groups = int(grouped_key.size(2))
+      count = torch.full(
+          (*key.shape[:2], groups, 1),
+          float(factor),
+          dtype=torch.float32,
+          device=key.device,
+      )
+      if groups and length % factor:
+          count[..., -1, 0] = float(length % factor)
+      membership = (
+          torch.arange(length, device=key.device, dtype=torch.long)
+          .div(factor, rounding_mode="floor")
+          .view(1, 1, length)
+          .expand(*key.shape[:2], length)
+      )
+      return grouped_key, grouped_value, count, membership
+
+  # Wrapper (ours): the function under a shorter name.
+  def premerge_adjacent(key, value, factor):
+      return premerge_adjacent_state_inputs(key, value, factor)
+make_inputs: |
+  def make_inputs(rng):
+      b, h, n, d = int(rng.integers(1, 3)), int(rng.integers(1, 3)), int(rng.integers(1, 20)), int(rng.integers(1, 4))
+      f = lambda *s: torch.tensor(rng.normal(size=s), dtype=torch.float32)
+      return {"args": [f(b, h, n, d), f(b, h, n, d + 1), int(rng.choice([1, 2, 4, 8]))]}
+n_cases: 14
+rtol: 1.0e-05
+atol: 1.0e-06

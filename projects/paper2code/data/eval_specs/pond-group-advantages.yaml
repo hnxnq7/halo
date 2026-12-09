@@ -1,0 +1,61 @@
+id: pond-group-advantages
+paper:
+  title: "DiffusionPOND: Scalable and Online Reinforcement Learning for Few-step Diffusion (2026)"
+  arxiv_id: "2612.03900"
+  url: "https://arxiv.org/abs/2612.03900"
+  license: "Apache-2.0 (code)"
+  field: ml
+  released: "2026-12-03"
+  code_first_commit: "2026-12-03"
+repo:
+  url: "https://github.com/Tencent-TEXCH/DiffusionPOND"
+  commit: "d642f14d4477bfd5932b7709262ac1b7b0c94e6a"
+  path: "src/visual_rl/training/objectives.py"
+  symbol: "group_advantages"
+excerpt: |
+  The GRPO-style baselines compute advantages within each prompt's group of samples: subtract the group mean of the
+  rewards, then divide by a scale plus eps. Two normalizations are compared. In "group_sample_std" the scale is the
+  group's own sample standard deviation (Bessel-corrected). In "global_population_std" every group shares one scale:
+  the population standard deviation (no Bessel correction) of a reference reward pool, which defaults to all
+  rewards in the batch. Groups are given as integer prompt indices; every group has at least two samples.
+signature: 'def group_advantages(rewards, groups, *, mode, eps, global_rewards=None):'
+docstring: >-
+  rewards: 1-D float tensor; groups: int64 tensor of the same shape; mode: "group_sample_std" or
+  "global_population_std"; global_rewards: optional tensor, the pool for the global scale. Return the float32
+  advantages in the order of rewards.
+entry_point: group_advantages
+prelude: |
+  import numpy as np
+  import torch
+reference: |
+  @torch.no_grad()
+  def group_advantages(rewards, groups, *, mode, eps, global_rewards=None):
+      """Compute group-centered advantages over explicit prompt group indices using global_rewards when global std is requested."""
+      values = rewards.detach().float()
+      groups = groups.to(values.device)
+      result = torch.empty_like(values)
+      if mode == "global_population_std":
+          population = (
+              values if global_rewards is None else global_rewards.detach().to(values).reshape(-1)
+          )
+          denominator = population.std(unbiased=False) + eps
+      for group in groups.unique():
+          selection = groups == group
+          members = values[selection]
+          if mode == "group_sample_std":
+              denominator = members.std(unbiased=True) + eps
+          result[selection] = (members - members.mean()) / denominator
+      return result
+make_inputs: |
+  def make_inputs(rng):
+      n_groups, size = int(rng.integers(1, 4)), int(rng.integers(2, 6))
+      groups = torch.tensor(rng.permutation(np.repeat(np.arange(n_groups), size)), dtype=torch.int64)
+      rewards = torch.tensor(rng.normal(0, 2, size=n_groups * size), dtype=torch.float32)
+      mode = str(rng.choice(["group_sample_std", "global_population_std"]))
+      kwargs = {"mode": mode, "eps": float(rng.choice([1e-4, 1e-6]))}
+      if mode == "global_population_std" and rng.random() < 0.4:
+          kwargs["global_rewards"] = torch.tensor(rng.normal(0, 3, size=20), dtype=torch.float32)
+      return {"args": [rewards, groups], "kwargs": kwargs}
+n_cases: 12
+rtol: 1.0e-5
+atol: 1.0e-6

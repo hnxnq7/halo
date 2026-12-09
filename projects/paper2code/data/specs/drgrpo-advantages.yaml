@@ -1,0 +1,62 @@
+id: drgrpo-advantages
+paper:
+  title: 'Understanding R1-Zero-Like Training: A Critical Perspective (Liu et al., 2025), Dr. GRPO'
+  arxiv_id: '2503.20783'
+  url: https://arxiv.org/abs/2503.20783
+  license: MIT (code)
+  field: ml
+repo:
+  url: https://github.com/sail-sg/understand-r1-zero
+  commit: dfca49dd460ee7cc8e4a5a162c876a7fd6993b87
+  path: train_zero_math.py
+  symbol: ZeroMathLearner.compute_monte_carlo_advantages
+excerpt: |
+  GRPO samples G responses per question and uses the group as the baseline: the advantage of response i is
+  (R_i - mean(R_group)) / std(R_group). Dr. GRPO argues the division by the group's standard deviation adds a
+  question-difficulty bias (questions that are too easy or too hard, with low reward variance, get up-weighted), and
+  removes it: the advantage is simply R_i - mean(R_group). Each response's reward R_i is the sum of its per-token
+  rewards. Responses for the same question are contiguous, G at a time.
+signature: 'def mc_advantages(rewards, num_samples, critic_type):'
+docstring: 'rewards: float tensor [B, T] of per-token rewards with B a multiple of num_samples; critic_type is "grpo" (std-normalized,
+  sample std, add 1e-8) or "drgrpo". Return the [B] advantages.'
+entry_point: mc_advantages
+prelude: |
+  import numpy as np
+  import torch
+reference: |
+  # Wrapper (ours): compute_monte_carlo_advantages with its config fields as arguments.
+  def mc_advantages(rewards, num_samples, critic_type):
+      rewards = rewards.sum(-1)
+      # Compute monte carlo trajectory-level advantage
+      values = rewards.view(-1, num_samples).mean(dim=1)
+      values = values.repeat_interleave(num_samples, dim=0)
+      advantages = rewards - values
+      if critic_type == "grpo":
+          # Additionally normalize by std.
+          std_grouped_rewards = rewards.view(-1, num_samples).std(dim=1)
+          std_grouped_rewards = std_grouped_rewards.repeat_interleave(
+              num_samples, dim=0
+          )
+          advantages = advantages / (std_grouped_rewards + 1e-8)
+      return advantages
+make_inputs: |
+  def make_inputs(rng):
+      g, n_q, t = int(rng.integers(2, 6)), int(rng.integers(1, 4)), int(rng.integers(1, 5))
+      r = np.zeros((g * n_q, t))
+      r[:, -1] = rng.choice([0.0, 1.0], size=g * n_q)  # sparse final-token rewards
+      if rng.random() < 0.4:
+          r += rng.normal(0, 0.2, size=r.shape)
+      return {"args": [torch.tensor(r, dtype=torch.float32), g, str(rng.choice(["grpo", "drgrpo"]))]}
+n_cases: 12
+rtol: 1.0e-05
+atol: 1.0e-05
+notes: Sum the per-token rewards first, then subtract the group mean (groups are contiguous runs of num_samples). Dr. GRPO
+  stops there; plain GRPO also divides by the group's Bessel-corrected std plus 1e-8, so a group with identical rewards
+  gets advantage 0 either way.
+solution: |
+  def mc_advantages(rewards, num_samples, critic_type):
+      r = rewards.sum(-1).view(-1, num_samples)
+      adv = r - r.mean(dim=1, keepdim=True)
+      if critic_type == "grpo":
+          adv = adv / (r.std(dim=1, keepdim=True) + 1e-8)
+      return adv.reshape(-1)

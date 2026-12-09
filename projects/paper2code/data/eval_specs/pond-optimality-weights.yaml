@@ -1,0 +1,68 @@
+id: pond-optimality-weights
+paper:
+  title: "DiffusionPOND: Scalable and Online Reinforcement Learning for Few-step Diffusion (2026)"
+  arxiv_id: "2612.03900"
+  url: "https://arxiv.org/abs/2612.03900"
+  license: "Apache-2.0 (code)"
+  field: ml
+  released: "2026-12-03"
+  code_first_commit: "2026-12-03"
+repo:
+  url: "https://github.com/Tencent-TEXCH/DiffusionPOND"
+  commit: "d642f14d4477bfd5932b7709262ac1b7b0c94e6a"
+  path: "src/visual_rl/algorithms/pond.py"
+  symbol: "ranked, optimality_weights"
+excerpt: |
+  POND samples several images per prompt, scores them, and trains flow matching toward the best ones while pushing
+  away from the worst. Candidates are ranked by their normalized score s; the top-k positions form the positive set
+  and the bottom-k positions the negative set (sorting is stable, so ties keep the earlier index).
+  Each candidate gets an optimality probability q = 0.5 + 0.5 * clip(s, -1, 1); if every score is equal, q = 0.5
+  for all. A positive sample is weighted by q and a negative one by 1 - q, and each set's weights are normalized
+  to sum to one.
+signature: "def pond_weights(scores, top_k, bottom_k):"
+docstring: >-
+  scores: 1-D torch tensor of normalized scores for one prompt's candidates. Return (top, bottom, pos_weights,
+  neg_weights): the top_k indices (best first), the bottom_k indices (worst first), and the two lists of float
+  weights in the same order. Compute weights in float64.
+entry_point: pond_weights
+prelude: |
+  import torch
+reference: |
+  def ranked(scores, top_k, bottom_k):
+      """Stable best/worst positions; ties keep the first index."""
+      return (
+          torch.argsort(scores, descending=True, stable=True)[:top_k].tolist(),
+          torch.argsort(scores, stable=True)[:bottom_k].tolist(),
+      )
+
+
+  def optimality_weights(scores, top, bottom):
+      """Map the existing normalized ranking scores to selected-set FM weights."""
+      scores = scores.detach().double()
+      q = (
+          torch.full_like(scores, 0.5)
+          if scores.max() == scores.min()
+          else 0.5 + 0.5 * scores.clamp(-1, 1)
+      )
+      positive, negative = q[list(top)], 1 - q[list(bottom)]
+      return (positive / positive.sum()).tolist(), (negative / negative.sum()).tolist()
+
+  # Wrapper (ours): rank, then weight.
+  def pond_weights(scores, top_k, bottom_k):
+      top, bottom = ranked(scores, top_k, bottom_k)
+      pos, neg = optimality_weights(scores, top, bottom)
+      return top, bottom, pos, neg
+make_inputs: |
+  def make_inputs(rng):
+      n = int(rng.integers(3, 10))
+      if rng.random() < 0.15:
+          s = torch.full((n,), float(rng.normal()))
+      else:
+          s = torch.tensor(rng.normal(0, 1.2, size=n), dtype=torch.float32)
+          if rng.random() < 0.3:
+              s[1] = s[0]  # a tie
+      k = int(rng.integers(1, n // 2 + 1))
+      return {"args": [s, k, int(rng.integers(1, n // 2 + 1))]}
+n_cases: 12
+rtol: 1.0e-9
+atol: 1.0e-12

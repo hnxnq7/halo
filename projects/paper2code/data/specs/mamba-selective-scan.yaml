@@ -102,3 +102,30 @@ make_inputs: |
 n_cases: 10
 rtol: 1.0e-4
 atol: 1.0e-5
+notes: >-
+  Delta gets delta_bias and then softplus, in that order, when they are given. A is discretized exactly, A_bar =
+  exp(Delta*A), but B uses the simplified B_bar = Delta*B rather than the zero-order-hold form. B and C vary
+  over time and batch and are shared across channels; the state starts at zero, D adds a skip term and z gates
+  the output through SiLU.
+solution: |
+  def selective_scan(u, delta, A, B, C, D=None, z=None, delta_bias=None, delta_softplus=False):
+      dtype_in = u.dtype
+      u, delta, B, C = u.float(), delta.float(), B.float(), C.float()
+      if delta_bias is not None:
+          delta = delta + delta_bias[:, None].float()
+      if delta_softplus:
+          delta = F.softplus(delta)
+      batch, dim, length = u.shape
+      h = torch.zeros(batch, dim, A.shape[1])
+      ys = []
+      for t in range(length):
+          dA = torch.exp(delta[:, :, t, None] * A)                       # [b, d, n]
+          dBu = delta[:, :, t, None] * B[:, None, :, t] * u[:, :, t, None]
+          h = dA * h + dBu
+          ys.append((h * C[:, None, :, t]).sum(-1))
+      y = torch.stack(ys, dim=2)
+      if D is not None:
+          y = y + u * D[:, None]
+      if z is not None:
+          y = y * F.silu(z)
+      return y.to(dtype_in)

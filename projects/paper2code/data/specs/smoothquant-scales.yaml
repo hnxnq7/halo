@@ -1,0 +1,88 @@
+id: smoothquant-scales
+paper:
+  title: 'SmoothQuant: Accurate and Efficient Post-Training Quantization for Large Language Models (Xiao et al., 2023)'
+  arxiv_id: '2211.10438'
+  url: https://arxiv.org/abs/2211.10438
+  license: MIT (code)
+  field: ml
+repo:
+  url: https://github.com/mit-han-lab/smoothquant
+  commit: c61476d728e42ae0d8a35e7e78494edcac3237b5
+  path: smoothquant/smooth.py
+  symbol: smooth_ln_fcs
+excerpt: |
+  SmoothQuant migrates quantization difficulty from activations to weights with a per-channel smoothing factor
+    s_j = max(|X_j|)^alpha / max(|W_j|)^(1 - alpha),
+  where max(|X_j|) is the calibrated activation scale of input channel j and max(|W_j|) the largest weight magnitude in
+  column j over all the linear layers that read the same input (floored at 1e-5); s is floored at 1e-5. The scale
+  is folded into the preceding LayerNorm (its weight and bias are divided by s) and into each linear layer's weight
+  (column j multiplied by s_j), so the network's output is unchanged.
+signature: 'def smooth_ln_fcs(ln_weight, ln_bias, fc_weights, act_scales, alpha=0.5):'
+docstring: 'ln_weight, ln_bias, act_scales: [d]; fc_weights: list of [out_i, d] tensors. Return (scales, new_ln_weight,
+  new_ln_bias, new_fc_weights) as new tensors.'
+entry_point: smooth_ln_fcs
+prelude: |
+  import numpy as np
+  import torch
+  import torch.nn as nn
+reference: |
+  @torch.no_grad()
+  def smooth_ln_fcs_reference(ln, fcs, act_scales, alpha=0.5):
+      if not isinstance(fcs, list):
+          fcs = [fcs]
+      assert isinstance(ln, nn.LayerNorm)
+      for fc in fcs:
+          assert isinstance(fc, nn.Linear)
+          assert ln.weight.numel() == fc.in_features == act_scales.numel()
+
+      device, dtype = fcs[0].weight.device, fcs[0].weight.dtype
+      act_scales = act_scales.to(device=device, dtype=dtype)
+      weight_scales = torch.cat(
+          [fc.weight.abs().max(dim=0, keepdim=True)[0] for fc in fcs], dim=0
+      )
+      weight_scales = weight_scales.max(dim=0)[0].clamp(min=1e-5)
+
+      scales = (
+          (act_scales.pow(alpha) / weight_scales.pow(1 - alpha))
+          .clamp(min=1e-5)
+          .to(device)
+          .to(dtype)
+      )
+
+      ln.weight.div_(scales)
+      ln.bias.div_(scales)
+
+      for fc in fcs:
+          fc.weight.mul_(scales.view(1, -1))
+      return scales
+
+  # Wrapper (ours): build the modules from tensors, smooth them, return copies.
+  def smooth_ln_fcs(ln_weight, ln_bias, fc_weights, act_scales, alpha=0.5):
+      d = ln_weight.numel()
+      ln = nn.LayerNorm(d)
+      fcs = [nn.Linear(d, w.shape[0], bias=False) for w in fc_weights]
+      with torch.no_grad():
+          ln.weight.copy_(ln_weight)
+          ln.bias.copy_(ln_bias)
+          for fc, w in zip(fcs, fc_weights):
+              fc.weight.copy_(w)
+      scales = smooth_ln_fcs_reference(ln, fcs, act_scales, alpha)
+      return scales, ln.weight.detach().clone(), ln.bias.detach().clone(), [fc.weight.detach().clone() for fc in fcs]
+make_inputs: |
+  def make_inputs(rng):
+      d, k = int(rng.integers(2, 7)), int(rng.integers(1, 4))
+      t = lambda *s, scale=1.0: torch.tensor(rng.normal(0, scale, size=s), dtype=torch.float32)
+      fcs = [t(int(rng.integers(1, 5)), d, scale=0.3) for _ in range(k)]
+      act = torch.tensor(np.abs(rng.normal(0, 5, size=d)) + 0.1, dtype=torch.float32)
+      return {"args": [t(d), t(d), fcs, act], "kwargs": {"alpha": float(rng.choice([0.5, 0.8, 0.85]))}}
+n_cases: 12
+rtol: 1.0e-05
+atol: 1.0e-06
+notes: The weight scale of channel j is the max |W| in column j across all the linear layers that share the LayerNorm, floored
+  at 1e-5, and the smoothing factor is act^alpha / w^(1 - alpha), floored at 1e-5. The LayerNorm weight and bias are divided
+  by s, and every linear weight is multiplied column-wise by s.
+solution: |
+  def smooth_ln_fcs(ln_weight, ln_bias, fc_weights, act_scales, alpha=0.5):
+      w_max = torch.stack([w.abs().amax(dim=0) for w in fc_weights]).amax(dim=0).clamp(min=1e-5)
+      scales = (act_scales.pow(alpha) / w_max.pow(1 - alpha)).clamp(min=1e-5)
+      return scales, ln_weight / scales, ln_bias / scales, [w * scales[None, :] for w in fc_weights]

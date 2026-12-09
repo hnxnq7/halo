@@ -1,0 +1,76 @@
+id: lod-merge-branches
+paper:
+  title: 'Level of Detail Attention: Allocating Resolution Instead of Sparsity (2026)'
+  arxiv_id: '2612.06330'
+  url: https://arxiv.org/abs/2612.06330
+  license: Apache-2.0 (code)
+  field: ml
+  released: 2026-12
+  code_first_commit: '2026-12-06'
+repo:
+  url: https://github.com/featherless-ai/LoD-paper
+  commit: 8a47a3117d659138d0f8b20f1170ccb4b0b6db00
+  path: language-lod/lod_attention/pytorch_engine.py
+  symbol: _attention, _merge_branches
+excerpt: |
+  LoD (level-of-detail) attention summarizes the remote context as a set of regions. Each region stores the sum of its keys, the sum of its values, its population (count) and the sum of its member keys' RMS norms; its centroid key and value are the sums divided by max(count, 1). Attention is exact for a few selected regions, approximate (centroid-level) for the rest, and exact over a local window, and the pieces are combined through log-sum-exp.
+
+  Each attention branch i (centroids, each selected region, the local window) is evaluated separately on its own
+  masked score matrix S_i (masked entries are -inf): o_i = softmax(S_i) V_i and lse_i = logsumexp(S_i). A query row
+  whose scores are all masked (or a branch with no keys at all) contributes o_i = 0 and lse_i = -inf. The branches are
+  then merged into one shared softmax: L = logsumexp_i(lse_i), and the output is sum_i exp(lse_i - L) * o_i. Where every
+  branch is empty (L = -inf) the output is 0 and L stays -inf.
+signature: 'def lod_merge(scores, values):'
+docstring: 'scores: list of float tensors [..., q, k_i] (k_i may be 0; -inf marks masked keys); values: list of matching
+  tensors [..., k_i, d]. Return (output [..., q, d], lse [..., q]) of the merged softmax.'
+entry_point: lod_merge
+prelude: |
+  import numpy as np
+  import torch
+reference: |
+  def _attention(scores, value):
+      if int(scores.size(-1)) == 0:
+          output = value.new_zeros(*scores.shape[:-1], int(value.size(-1)))
+          lse = scores.new_full(scores.shape[:-1], -torch.inf)
+          return output, lse
+      valid = torch.isfinite(scores).any(dim=-1)
+      safe = torch.where(valid.unsqueeze(-1), scores, torch.zeros_like(scores))
+      probability = torch.softmax(safe, dim=-1)
+      probability = torch.where(
+          valid.unsqueeze(-1), probability, torch.zeros_like(probability)
+      )
+      output = torch.matmul(probability.to(value.dtype), value)
+      return output, torch.logsumexp(scores, dim=-1)
+
+
+  def _merge_branches(outputs, logsumexp):
+      branch_lse = torch.stack(logsumexp, dim=-1).float()
+      total_lse = torch.logsumexp(branch_lse, dim=-1)
+      valid = torch.isfinite(total_lse)
+      safe_total = torch.where(valid, total_lse, torch.zeros_like(total_lse))
+      weight = torch.exp(branch_lse - safe_total.unsqueeze(-1))
+      weight = torch.where(valid.unsqueeze(-1), weight, torch.zeros_like(weight))
+      stacked = torch.stack(outputs, dim=-2)
+      output = (stacked * weight.to(stacked.dtype).unsqueeze(-1)).sum(dim=-2)
+      return output, total_lse
+
+  # Wrapper (ours): evaluate every branch, then merge.
+  def lod_merge(scores, values):
+      pairs = [_attention(s, v) for s, v in zip(scores, values)]
+      return _merge_branches([p[0] for p in pairs], [p[1] for p in pairs])
+make_inputs: |
+  def make_inputs(rng):
+      b, q, d = int(rng.integers(1, 3)), int(rng.integers(1, 5)), int(rng.integers(1, 5))
+      scores, values = [], []
+      for _ in range(int(rng.integers(1, 5))):
+          k = int(rng.choice([1, 3, 6]))
+          s = rng.normal(0, 2, size=(b, q, k))
+          s[rng.random(size=s.shape) < 0.3] = -np.inf
+          if rng.random() < 0.2:
+              s[:] = -np.inf               # a branch with no visible key at all
+          scores.append(torch.tensor(s, dtype=torch.float32))
+          values.append(torch.tensor(rng.normal(size=(b, k, d)), dtype=torch.float32))
+      return {"args": [scores, values]}
+n_cases: 14
+rtol: 1.0e-05
+atol: 1.0e-06

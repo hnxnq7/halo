@@ -1,0 +1,56 @@
+---
+license: apache-2.0
+base_model: thinkingmachines/Inkling-2-Mini
+tags:
+- white-circle-halo-competition
+- halo
+- code
+- research
+- lora
+---
+
+# paper2code: Inkling-2-Mini for implementing research papers
+
+Made for the **White Circle Halo Competition** (track `ft-inkling`), trained with
+[Halo](https://github.com/whitecircle/halo).
+
+This model takes an excerpt of a research paper (the algorithm, equation or loss in the paper's own terms) and a
+function signature, and writes the code that implements it. It was post-trained so its implementations agree with the
+authors' own code more often.
+
+## What changed
+
+Starting from `thinkingmachines/Inkling-2-Mini`, a LoRA (r=32, alpha=64) on the text tower's attention was trained with
+Halo's SFT on 378 of the model's own fully correct implementations, reasoning kept (rejection-sampled fine-tuning).
+The prompts come from 35 algorithms in published, permissively licensed research code (ML, numerical methods,
+statistics, computational biology). A completion was kept only if it passed every hidden test, which compares its
+output with the authors' reference implementation on fresh inputs. The adapter is folded into the release's weights,
+so this repository has the release's layout and serves on Halo's Inkling 2 vLLM image
+(`public.ecr.aws/whitecircle/halo:vllm-0.34.0rc1.dev1133`).
+
+## Results
+
+Held-out set: 20 functions from papers whose code was published after Inkling-2-Mini's release (Nov 20, 2026), with
+no overlap with the training algorithms. One item passes when every hidden test passes. One H200, temperature 0.6,
+up to 8192 new tokens, six seeds (each seed draws fresh test inputs):
+
+| Model | Items passed per seed (of 20) | Mean | Mean fraction of tests passed |
+|---|---|---|---|
+| Inkling-2-Mini | 15, 15, 14, 15, 15, 14 | 14.67 | 0.787 |
+| this model | 16, 17, 16, 17, 15, 15 | 16.00 | 0.846 |
+
+## Evaluate
+
+From a checkout of the project's repository:
+
+```bash
+docker run --rm --gpus all -v "$PWD:/repo" -w /repo public.ecr.aws/whitecircle/halo:vllm-0.34.0rc1.dev1133 \
+    python3 projects/paper2code/eval/score_model.py --model <this repo> --seed 0
+```
+
+## Limits
+
+- Twenty held-out items is a small set; the gain is about 1.3 items on average and varies by seed.
+- It was trained and measured on single-function implementations in Python (PyTorch/NumPy), not on whole
+  repositories.
+- Like its base, it can still return code that runs but does not match the paper.

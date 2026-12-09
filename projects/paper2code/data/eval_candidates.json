@@ -58,5 +58,30 @@
   "arxiv": "2611.30025",
   "title": "Damped Atomic Wave Integration Neurons (DAWIN): A Universal Primitive for Continuous-Time Spatiotemporal Learning",
   "code": "https://github.com/yumakemore/DAWIN"
+ },
+ {
+  "arxiv": "2612.06330",
+  "title": "Level of Detail Attention: Allocating Resolution Instead of Sparsity",
+  "code": "https://github.com/featherless-ai/LoD-paper"
+ },
+ {
+  "arxiv": "2612.05810",
+  "title": "Probabilistic Transformers for Generative Models",
+  "code": "https://github.com/Hleephilip/ProbFormer_public"
+ },
+ {
+  "arxiv": "2612.02632",
+  "title": "fwDiT: Boosting Diffusion Transformers with Cross-Step Feature Forwarding",
+  "code": "https://github.com/DanielGilo/fwdit"
+ },
+ {
+  "arxiv": "2612.07941",
+  "title": "Denoising Predictive Coding: End-to-End Generative World Models",
+  "code": "https://github.com/kdwonn/DPC"
+ },
+ {
+  "arxiv": "2612.06318",
+  "title": "LiteCa: Memory-Efficient Feature Caching for Diffusion Acceleration",
+  "code": "https://github.com/samynhn/LiteCa"
  }
 ]

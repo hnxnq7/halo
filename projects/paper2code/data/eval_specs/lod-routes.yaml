@@ -1,0 +1,98 @@
+id: lod-routes
+paper:
+  title: 'Level of Detail Attention: Allocating Resolution Instead of Sparsity (2026)'
+  arxiv_id: '2612.06330'
+  url: https://arxiv.org/abs/2612.06330
+  license: Apache-2.0 (code)
+  field: ml
+  released: 2026-12
+  code_first_commit: '2026-12-06'
+repo:
+  url: https://github.com/featherless-ai/LoD-paper
+  commit: 8a47a3117d659138d0f8b20f1170ccb4b0b6db00
+  path: language-lod/lod_attention/pytorch_engine.py
+  symbol: PytorchLODAttention._routes
+excerpt: |
+  LoD (level-of-detail) attention summarizes the remote context as a set of regions. Each region stores the sum of its keys, the sum of its values, its population (count) and the sum of its member keys' RMS norms; its centroid key and value are the sums divided by max(count, 1). Attention is exact for a few selected regions, approximate (centroid-level) for the rest, and exact over a local window, and the pieces are combined through log-sum-exp.
+
+  Routing. Queries have H_q heads and the region state has H_kv heads (grouped-query attention: each key/value head
+  serves H_q / H_kv consecutive query heads, so the state is repeated along the head axis). The coarse (centroid)
+  branch scores a query against every centroid with a count correction, so that a centroid stands for all its members:
+    coarse(q, r) = scale * q . mean_key_r + log(max(count_r, 1)),   and -inf where count_r <= 0.
+  Region selection uses the same score but with the query RMS-normalized first (q / sqrt(mean(q^2)), floored at 1e-12
+  inside the root) when normalize_routing_query is set. The top min(route_count, n_regions) regions by this routing
+  score are selected per query; a selected route is kept only if its score is finite and its region has at most
+  max_region_size members, and dropped routes are marked -1. Scores are computed in float32.
+signature: 'def lod_routes(query, key_sum, value_sum, count, scale, route_count=8, max_region_size=1024, normalize_routing_query=True):'
+docstring: query [b, H_q, q, d]; key_sum [b, H_kv, R, d]; value_sum [b, H_kv, R, dv]; count [b, H_kv, R] (float). Return
+  (coarse_score [b, H_q, q, R], mean_value [b, H_q, R, dv], routes [b, H_q, q, k] with -1 for dropped routes), routes in
+  descending order of routing score.
+entry_point: lod_routes
+prelude: |
+  import numpy as np
+  import torch
+reference: |
+  def _repeat_kv(tensor, query_heads):
+      groups = query_heads // int(tensor.size(1))
+      return tensor if groups == 1 else tensor.repeat_interleave(groups, dim=1)
+
+
+  def _scores(query, key, scale):
+      return torch.matmul(query.float(), key.float().transpose(-1, -2)) * scale
+
+
+  def _rms_normalize(tensor):
+      return tensor.float() * torch.rsqrt(
+          tensor.float().square().mean(dim=-1, keepdim=True).clamp_min(1e-12)
+      )
+
+  # Wrapper (ours): PytorchLODAttention._routes with the state's sums and counts and the config as arguments.
+  def lod_routes(query, key_sum, value_sum, count, scale, route_count=8, max_region_size=1024, normalize_routing_query=True):
+      state_mean_key = key_sum / count.clamp_min(1).to(key_sum.dtype).unsqueeze(-1)
+      state_mean_value = value_sum / count.clamp_min(1).to(value_sum.dtype).unsqueeze(-1)
+      query_heads = int(query.size(1))
+      mean_key = _repeat_kv(state_mean_key, query_heads)
+      mean_value = _repeat_kv(state_mean_value, query_heads)
+      count = _repeat_kv(count, query_heads)
+      coarse_score = (
+          _scores(query, mean_key, scale) + count.clamp_min(1).log()[:, :, None, :]
+      )
+      coarse_score = coarse_score.masked_fill(count[:, :, None, :].le(0), -torch.inf)
+
+      route_query = _rms_normalize(query) if normalize_routing_query else query
+      route_score = (
+          _scores(route_query, mean_key, scale)
+          + count.clamp_min(1).log()[:, :, None, :]
+      )
+      route_score = route_score.masked_fill(
+          ~count.gt(0)[:, :, None, :], -torch.inf
+      )
+      route_count = min(route_count, int(key_sum.size(2)))
+      routes = route_score.topk(route_count, dim=-1).indices
+      selected_count = torch.gather(
+          count[:, :, None, :].expand(-1, -1, int(query.size(2)), -1),
+          -1,
+          routes,
+      )
+      active = route_score.gather(-1, routes).isfinite() & selected_count.le(
+          max_region_size
+      )
+      return (
+          coarse_score,
+          mean_value,
+          torch.where(active, routes, torch.full_like(routes, -1)),
+      )
+make_inputs: |
+  def make_inputs(rng):
+      b, hkv, g, q, d, r = int(rng.integers(1, 3)), int(rng.integers(1, 3)), int(rng.choice([1, 2])), int(rng.integers(1, 4)), int(rng.integers(2, 5)), int(rng.integers(2, 10))
+      count = rng.integers(0, 6, size=(b, hkv, r)).astype(np.float64)
+      count[..., 0] = np.maximum(count[..., 0], 1)
+      key_sum = rng.normal(size=(b, hkv, r, d)) * np.maximum(count, 1)[..., None]
+      value_sum = rng.normal(size=(b, hkv, r, d + 1)) * np.maximum(count, 1)[..., None]
+      f = lambda a: torch.tensor(a, dtype=torch.float32)
+      return {"args": [f(rng.normal(0, 3, size=(b, hkv * g, q, d))), f(key_sum), f(value_sum), f(count), float(d) ** -0.5],
+              "kwargs": {"route_count": int(rng.integers(1, 5)), "max_region_size": int(rng.choice([3, 1024])),
+                         "normalize_routing_query": bool(rng.random() < 0.6)}}
+n_cases: 14
+rtol: 1.0e-05
+atol: 1.0e-05

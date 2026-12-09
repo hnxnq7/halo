@@ -1,0 +1,75 @@
+id: simpo-loss
+paper:
+  title: 'SimPO: Simple Preference Optimization with a Reference-Free Reward (Meng et al., 2024)'
+  arxiv_id: '2405.14734'
+  url: https://arxiv.org/abs/2405.14734
+  license: MIT (code)
+  field: ml
+repo:
+  url: https://github.com/princeton-nlp/SimPO
+  commit: 1b3e8f3528a23bce3da514a2dce8ea7490d4bc75
+  path: scripts/simpo_trainer.py
+  symbol: SimPOTrainer.simpo_loss
+excerpt: |
+  SimPO uses the length-normalized log-likelihood as an implicit reward, with no reference model:
+    r(x, y) = (beta / |y|) * log pi_theta(y | x),
+  so the inputs are the policy's average per-token log-probabilities of the chosen and rejected responses.
+  A target reward margin gamma > 0 is added to the Bradley-Terry objective:
+    L = -log sigma( beta * (avg_logp(y_w) - avg_logp(y_l)) - gamma ),
+  which is implemented as sigma(beta * (h - gamma/beta)) with h = avg_logp(y_w) - avg_logp(y_l) and the ratio
+  gamma/beta given directly. A label-smoothed version mixes in the flipped term with weight eps, and a hinge
+  variant uses ReLU(1 - beta * (h - gamma/beta)). The reported rewards are beta * avg_logp (no gradient).
+signature: 'def simpo_loss(policy_chosen_logps, policy_rejected_logps, beta=2.0, gamma_beta_ratio=0.5, label_smoothing=0.0,
+  loss_type="sigmoid"):'
+docstring: Inputs are 1-D torch tensors of average per-token log-probs. loss_type is "sigmoid" or "hinge". Return (losses,
+  chosen_rewards, rejected_rewards), each of shape (batch,).
+entry_point: simpo_loss
+prelude: |
+  import torch
+  import torch.nn.functional as F
+reference: |
+  def simpo_loss(policy_chosen_logps, policy_rejected_logps, beta=2.0, gamma_beta_ratio=0.5, label_smoothing=0.0,
+                 loss_type="sigmoid"):
+      pi_logratios = policy_chosen_logps - policy_rejected_logps
+      logits = pi_logratios - gamma_beta_ratio
+
+      if loss_type == "sigmoid":
+          losses = (
+              -F.logsigmoid(beta * logits) * (1 - label_smoothing)
+              - F.logsigmoid(-beta * logits) * label_smoothing
+          )
+      elif loss_type == "hinge":
+          losses = torch.relu(1 - beta * logits)
+      else:
+          raise ValueError(
+              f"Unknown loss type: {loss_type}. Should be one of ['sigmoid', 'hinge']"
+          )
+
+      chosen_rewards = beta * policy_chosen_logps.detach()
+      rejected_rewards = beta * policy_rejected_logps.detach()
+
+      return losses, chosen_rewards, rejected_rewards
+make_inputs: |
+  def make_inputs(rng):
+      n = int(rng.integers(1, 9))
+      t = lambda: torch.tensor(rng.normal(-1.2, 0.5, size=n), dtype=torch.float32)
+      kwargs = {"beta": float(rng.choice([2.0, 2.5, 10.0])), "gamma_beta_ratio": float(rng.choice([0.5, 0.3, 1.0])),
+                "label_smoothing": float(rng.choice([0.0, 0.0, 0.1])), "loss_type": str(rng.choice(["sigmoid", "sigmoid", "hinge"]))}
+      return {"args": [t(), t()], "kwargs": kwargs}
+n_cases: 14
+rtol: 1.0e-05
+atol: 1.0e-06
+notes: 'The margin enters inside the scaled logit: beta * (h - gamma/beta), with gamma/beta passed directly as gamma_beta_ratio,
+  so it is subtracted before multiplying by beta. There is no reference model; the rewards are beta times the average log-probs
+  themselves, detached. Label smoothing adds the flipped-label term with weight eps.'
+solution: |
+  def simpo_loss(policy_chosen_logps, policy_rejected_logps, beta=2.0, gamma_beta_ratio=0.5, label_smoothing=0.0,
+                 loss_type="sigmoid"):
+      logits = policy_chosen_logps - policy_rejected_logps - gamma_beta_ratio
+      if loss_type == "sigmoid":
+          losses = -(1 - label_smoothing) * F.logsigmoid(beta * logits) - label_smoothing * F.logsigmoid(-beta * logits)
+      elif loss_type == "hinge":
+          losses = torch.relu(1 - beta * logits)
+      else:
+          raise ValueError(f"unknown loss type: {loss_type}")
+      return losses, beta * policy_chosen_logps.detach(), beta * policy_rejected_logps.detach()
