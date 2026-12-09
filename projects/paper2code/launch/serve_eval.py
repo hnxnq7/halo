@@ -21,7 +21,7 @@ image = (
     modal.Image.from_registry(VLLM_IMAGE)
     .entrypoint([])
     # Halo's sitecustomize shadows Modal's, so Modal's client must live in the image (human-docs/modal.md).
-    .run_commands(f"python3 -m pip install --no-cache-dir 'modal=={modal.__version__}' pyyaml einops")
+    .run_commands(f"python3 -m pip install --no-cache-dir 'modal=={modal.__version__}' pyyaml einops datasets")
     .env({"VLLM_SERVER_DEV_MODE": "0", "HF_HOME": "/mnt/halo/hf"})
     .add_local_dir(PROJECT, "/root/paper2code", ignore=["**/__pycache__", "**/.pytest_cache"])
 )
@@ -54,6 +54,36 @@ def serve_and_eval(model: str, served_name: str, seed: int, limit: int, max_toke
     volume.commit()
     if result.returncode != 0:
         raise RuntimeError(f"score_model.py failed ({result.returncode}):\n{result.stderr[-4000:]}")
+    return result.stdout
+
+
+@app.function(
+    image=image,
+    gpu="H200",
+    volumes={"/mnt/halo": volume},
+    secrets=[modal.Secret.from_name("huggingface-secret")],
+    timeout=3 * 3600,
+)
+def serve_regression(model: str, served_name: str, seed: int) -> str:
+    """Serves the model and runs eval/regression.py (HumanEval and a GSM8K slice); keeps the result on the volume."""
+    import subprocess
+    import sys
+
+    sys.path.insert(0, "/root/paper2code/launch")
+    from vllm_server import URL, start_vllm
+
+    out = f"/mnt/halo/evals/regression-{served_name}-seed{seed}.json"
+    Path(out).parent.mkdir(parents=True, exist_ok=True)
+    server = start_vllm(model, served_name)
+    try:
+        result = subprocess.run([sys.executable, "/root/paper2code/eval/regression.py", "--server", URL,
+                                 "--model", served_name, "--seed", str(seed), "--out", out],
+                                capture_output=True, text=True)
+    finally:
+        server.terminate()
+    volume.commit()
+    if result.returncode != 0:
+        raise RuntimeError(f"regression.py failed ({result.returncode}):\n{result.stderr[-4000:]}")
     return result.stdout
 
 
