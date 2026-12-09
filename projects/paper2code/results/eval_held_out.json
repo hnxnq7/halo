@@ -93,6 +93,19 @@
       "mean_passed": 15.16,
       "mean_test_frac": 0.82,
       "note": "LoRA SFT on 221 rows from pipeline/select_rft.py (shortest passing completion per prompt, up to 4 for prompts passed at most half the time); not adopted"
+    },
+    "sft-rft3": {
+      "passed": [
+        16,
+        15,
+        17,
+        16,
+        17,
+        16
+      ],
+      "mean_passed": 16.16,
+      "mean_test_frac": 0.85,
+      "note": "LoRA SFT from the base on 757 fully passing completions (189 base, 189 sft-rft, 379 from sft-rft2 sampled k=16 at temperature 1.0), 2 epochs, lr 5e-5; vs sft-rft2: +0.16 items per seed, 95% paired-bootstrap interval -0.67 to +1.00"
     }
   },
   "regression_check": {
