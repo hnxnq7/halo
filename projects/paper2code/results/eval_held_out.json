@@ -81,5 +81,20 @@
       "mean_test_frac": 0.846,
       "note": "LoRA SFT from the base on 378 fully passing completions (189 from the base, 189 from sft-rft)"
     }
+  },
+  "regression_check": {
+    "what": "eval/regression.py, seed 0: HumanEval pass@1 (164 problems, own tests) and GSM8K first 200 test problems (final-number match)",
+    "inkling-2-mini-base": {
+      "humaneval_pass_at_1": 0.939,
+      "humaneval_passed": 154,
+      "gsm8k_accuracy": 0.94,
+      "gsm8k_correct": 188
+    },
+    "sft-rft2": {
+      "humaneval_pass_at_1": 0.932,
+      "humaneval_passed": 153,
+      "gsm8k_accuracy": 0.95,
+      "gsm8k_correct": 190
+    }
   }
 }
