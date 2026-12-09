@@ -80,6 +80,19 @@
       "mean_passed": 16.0,
       "mean_test_frac": 0.846,
       "note": "LoRA SFT from the base on 378 fully passing completions (189 from the base, 189 from sft-rft)"
+    },
+    "sft-short": {
+      "passed": [
+        15,
+        17,
+        15,
+        15,
+        14,
+        15
+      ],
+      "mean_passed": 15.16,
+      "mean_test_frac": 0.82,
+      "note": "LoRA SFT on 221 rows from pipeline/select_rft.py (shortest passing completion per prompt, up to 4 for prompts passed at most half the time); not adopted"
     }
   },
   "regression_check": {
@@ -96,5 +109,6 @@
       "gsm8k_accuracy": 0.95,
       "gsm8k_correct": 190
     }
-  }
+  },
+  "note_on_selection": "These 20 items were used to choose among the runs above, so they serve as a development set; the reported test number comes from a separate set frozen before scoring."
 }
