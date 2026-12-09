@@ -30,8 +30,8 @@ so this repository has the release's layout and serves on Halo's Inkling 2 vLLM 
 
 ## Results
 
-Held-out set: 20 functions from papers whose code was published after Inkling-2-Mini's release (Nov 20, 2026), with
-no overlap with the training algorithms. One item passes when every hidden test passes. One H200, temperature 0.6,
+Held-out set: 20 functions from seven late-2026 papers, none of them a training paper (code first committed after
+Inkling-2-Mini's Nov 20 release for 16 items, on Nov 10-19 for 4). One item passes when every hidden test passes. One H200, temperature 0.6,
 up to 8192 new tokens, six seeds (each seed draws fresh test inputs):
 
 | Model | Items passed per seed (of 20) | Mean | Mean fraction of tests passed |

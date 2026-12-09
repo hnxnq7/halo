@@ -21,15 +21,15 @@ Inkling-2-Mini, post-trained with Halo to turn a research paper's description of
 with the authors' own implementation. For 35 algorithms from permissively licensed research code (ML, numerical
 methods, statistics, computational biology), the model writes implementations, each is run against hidden tests built
 from the reference code on fresh inputs, and the 378 completions that pass every test, reasoning kept, train a LoRA
-on the text attention (rejection-sampled SFT, `launch/grpo.py` then `launch/train_sft.py`). Training on answers with
-the reasoning stripped made the model worse, so the training data keeps the model's own reasoning. vLLM's Inkling 2
+on the text attention (rejection-sampled SFT, `launch/grpo.py` then `launch/train_sft.py`). A first run on hand-written answers with no reasoning,
+plus general chat data, made the model worse, so the training data keeps the model's own reasoning. vLLM's Inkling 2
 build does not load a merged save, so `pipeline/patch_release.py` folds the adapter into a copy of the release.
 Code: `projects/paper2code/`.
 
 ## Result
 
 Held-out implement items passed (every hidden test passes), of 20, mean over eval seeds 0-5: **14.67 → 16.0**.
-20 functions from papers whose code is newer than Inkling-2-Mini; vLLM (halo:vllm-0.34.0rc1.dev1133) on 1x H200,
+20 functions from seven late-2026 papers (code first committed after Inkling-2-Mini's Nov 20 release for 16, on Nov 10-19 for 4); vLLM (halo:vllm-0.34.0rc1.dev1133) on 1x H200,
 temperature 0.6, max_tokens 8192; training seed 0.
 
 - Per eval seed, base → ours: 15 → 16, 15 → 17, 14 → 16, 15 → 17, 15 → 15, 14 → 15

@@ -23,7 +23,7 @@ authors' reference implementation on fresh inputs.
 
 The 35 algorithms come from published code under MIT, Apache-2.0 or BSD licences (for example SimPO, ORPO, Dr. GRPO,
 GPTQ, AWQ, SmoothQuant, consistency models, scVI, prediction-powered inference and conformal prediction). The excerpts
-were written for this dataset, and none of the training algorithms appears in the held-out eval set.
+were written for this dataset, and no paper in it appears in the held-out eval set.
 
 Generated with: Modal: `thinkingmachines/Inkling-2-Mini` (served on Halo's Inkling 2 vLLM image), and the first
 fine-tuned checkpoint. The code that builds it is in `projects/paper2code/` of the project's repository

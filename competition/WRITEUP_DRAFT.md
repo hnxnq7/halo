@@ -35,9 +35,11 @@ much as SFT, and stacking GRPO on SFT did not add to it.
 
 ## Results
 
-Held-out set: 20 functions from seven papers whose code was published after Inkling-2-Mini's release (DiffusionPOND,
-OPSE, MACaQ, Level of Detail Attention, ProbFormer, DaWin and a complex-valued network paper), with no algorithm shared
-with training and no 13-token overlap between eval and training code. One H200, temperature 0.6, up to 8192 tokens,
+Held-out set: 20 functions from seven late-2026 papers (DiffusionPOND, OPSE, MACaQ, Level of Detail Attention,
+ProbFormer, DaWin and a complex-valued network paper). Code for 16 items was first committed after Inkling-2-Mini's
+release on Nov 20, for 4 on Nov 10-19. No paper is shared with training, though two items are close to training topics
+(group-normalized advantages, round-to-nearest quantization). No 13-token sequence of eval code appears in the
+training code. One H200, temperature 0.6, up to 8192 tokens,
 eval seeds 0 to 5.
 
 | Model | Passed per seed (of 20) | Mean | Mean fraction of tests passed |
