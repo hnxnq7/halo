@@ -11,8 +11,8 @@ Circle if Explain uses them and we document how much ran there).
 ## Where we are (measured; per-item results in `projects/paper2code/results/`)
 
 - Implement mode: LoRA SFT of Inkling-2-Mini on its own test-passing answers (rejection-sampled, reasoning kept).
-- The 20 eval items in `data/eval_specs/`: base 14.67 passed per seed, sft-rft2 16.0 (six seeds; 7 items improve, 2
-  get worse). We used these items to choose among five variants, so they are now the development set, not the test.
+- The 20 eval items in `data/eval_specs/`: base 15.58 passed per seed, sft-rft2 16.25 (twelve seeds; +0.67, 95% interval
+  -0.42 to +1.83, not significant; the first six seeds alone gave 14.67 vs 16.0). We used these items to choose among five variants, so they are now the development set, not the test.
 - No regression: HumanEval 154 vs 153 of 164, GSM8K 188 vs 190 of 200 (base vs sft-rft2).
 - Model and data are on HuggingFace as private repos (hnxnq7/paper2code-inkling-2-mini, -sft). Nothing is public yet.
 

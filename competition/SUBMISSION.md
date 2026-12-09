@@ -28,12 +28,12 @@ Code: `projects/paper2code/`.
 
 ## Result
 
-Held-out implement items passed (every hidden test passes), of 20, mean over eval seeds 0-5: **14.67 → 16.0**.
+Held-out implement items passed (every hidden test passes), of 20, mean over eval seeds 0-11: **15.58 → 16.25**. Paired bootstrap over items: +0.67 items per seed, 95% interval -0.42 to +1.83, so the gain is not significant on these 20 items. Over seeds 0-5 alone it was 14.67 → 16.0; on seeds 6-11 both models pass 16.5.
 20 functions from seven late-2026 papers (code first committed after Inkling-2-Mini's Nov 20 release for 16, on Nov 10-19 for 4); vLLM (halo:vllm-0.34.0rc1.dev1133) on 1x H200,
 temperature 0.6, max_tokens 8192; training seed 0.
 
-- Per eval seed, base → ours: 15 → 16, 15 → 17, 14 → 16, 15 → 17, 15 → 15, 14 → 15
-- Mean fraction of hidden tests passed: 0.787 → 0.846
+- Per eval seed, base → ours: 15 → 16, 15 → 17, 14 → 16, 15 → 17, 15 → 15, 14 → 15, 17 → 16, 17 → 17, 17 → 17, 17 → 15, 16 → 18, 15 → 16
+- Mean fraction of hidden tests passed: 0.827 → 0.857
 
 ## How to reproduce
 

@@ -1,7 +1,7 @@
 {
   "split": "data/eval_specs (20 items from papers whose code is newer than Inkling-2-Mini)",
   "metric": "items passed (all hidden tests) per seed; mean fraction of tests passed",
-  "conditions": "vLLM halo:vllm-0.34.0rc1.dev1133 on 1x H200, temperature 0.6, max_tokens 8192, seeds 0-5",
+  "conditions": "vLLM halo:vllm-0.34.0rc1.dev1133 on 1x H200, temperature 0.6, max_tokens 8192, seeds 0-5 for every run; seeds 0-11 for the base model and sft-rft2",
   "runs": {
     "inkling-2-mini-base": {
       "passed": [
@@ -10,10 +10,17 @@
         14,
         15,
         15,
-        14
+        14,
+        17,
+        17,
+        17,
+        17,
+        16,
+        15
       ],
-      "mean_passed": 14.67,
-      "mean_test_frac": 0.787
+      "mean_passed": 15.58,
+      "mean_test_frac": 0.827,
+      "note": "seeds 0-11; over seeds 0-5 alone: 14.67 items, test fraction 0.787"
     },
     "sft-v1": {
       "passed": [
@@ -75,11 +82,17 @@
         16,
         17,
         15,
-        15
+        15,
+        16,
+        17,
+        17,
+        15,
+        18,
+        16
       ],
-      "mean_passed": 16.0,
-      "mean_test_frac": 0.846,
-      "note": "LoRA SFT from the base on 378 fully passing completions (189 from the base, 189 from sft-rft)"
+      "mean_passed": 16.25,
+      "mean_test_frac": 0.857,
+      "note": "LoRA SFT from the base on 378 fully passing completions (189 from the base, 189 from sft-rft); seeds 0-11. Over seeds 0-5 alone: 16.0 items, test fraction 0.846. On seeds 6-11 both models pass 16.5 per seed. Paired bootstrap over items across 12 seeds: +0.67 items per seed, 95% interval -0.42 to +1.83, so the gain over the base is not significant on this dev set"
     },
     "sft-short": {
       "passed": [

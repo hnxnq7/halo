@@ -40,12 +40,15 @@ ProbFormer, DaWin and a complex-valued network paper). Code for 16 items was fir
 release on Nov 20, for 4 on Nov 10-19. No paper is shared with training, though two items are close to training topics
 (group-normalized advantages, round-to-nearest quantization). No 13-token sequence of eval code appears in the
 training code. One H200, temperature 0.6, up to 8192 tokens,
-eval seeds 0 to 5.
+eval seeds 0 to 11.
 
 | Model | Passed per seed (of 20) | Mean | Mean fraction of tests passed |
 |---|---|---|---|
-| Inkling-2-Mini | 15, 15, 14, 15, 15, 14 | 14.67 | 0.787 |
-| paper2code (ours) | 16, 17, 16, 17, 15, 15 | 16.0 | 0.846 |
+| Inkling-2-Mini | 15, 15, 14, 15, 15, 14, 17, 17, 17, 17, 16, 15 | 15.58 | 0.827 |
+| paper2code (ours) | 16, 17, 16, 17, 15, 15, 16, 17, 17, 15, 18, 16 | 16.25 | 0.857 |
+
+Paired bootstrap over items: +0.67 items per seed, 95% interval -0.42 to +1.83, not significant. The first six seeds
+alone showed 14.67 vs 16.0; the next six showed 16.5 for both.
 
 ## How to reproduce
 

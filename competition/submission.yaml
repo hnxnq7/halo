@@ -34,7 +34,7 @@ partner_tracks: ["modal"]
 title: "paper2code: Inkling-2-Mini fine-tuned to implement research papers from their own text"
 
 # What you changed, where, and why it is better. Anyone can read it once you push this file to your public fork.
-description: "Rejection-sampled LoRA SFT with Halo: Inkling-2-Mini writes code for 35 algorithms from permissively licensed research code, every completion is run against hidden tests built from the authors' reference implementation, and the 378 fully passing completions (reasoning kept) train a LoRA on the text attention. On 20 held-out functions from seven late-2026 papers (code for 16 first committed after the model's Nov 20 release, for 4 on Nov 10-19), it passes 16.00 of 20 on average over six seeds, against 14.67 for the base. Code in projects/paper2code/."
+description: "Rejection-sampled LoRA SFT with Halo: Inkling-2-Mini writes code for 35 algorithms from permissively licensed research code, every completion is run against hidden tests built from the authors' reference implementation, and the 378 fully passing completions (reasoning kept) train a LoRA on the text attention. On 20 held-out functions from seven late-2026 papers (code for 16 first committed after the model's Nov 20 release, for 4 on Nov 10-19), it passes 16.25 of 20 on average over twelve seeds, against 15.58 for the base (paired bootstrap over items: +0.67, 95% interval -0.42 to +1.83). Code in projects/paper2code/."
 
 # The commit of whitecircle/halo's competition branch that your work starts from: 40 lowercase hex
 # characters. It has to be a Halo commit, not one of your own. setup.sh fills it in. Everything between it
@@ -70,11 +70,11 @@ run:
 result:
   metric: "held-out implement items passed (every hidden test passes)"        # what you measured, for example "tokens per second per GPU" or "task success"
   unit: "items of 20, mean over seeds"
-  baseline: 14.67    # headline number WITHOUT your change (base commit, or the base model)
-  value: 16.0       # the same WITH it
-  repeats: 6     # how many times you measured each side. At least 3.
+  baseline: 15.58    # headline number WITHOUT your change (base commit, or the base model)
+  value: 16.25      # the same WITH it
+  repeats: 12    # how many times you measured each side. At least 3.
   seed: 0
-  conditions: "vLLM on Halo's Inkling 2 image (halo:vllm-0.34.0rc1.dev1133), 1x H200, temperature 0.6, max_tokens 8192, eval seeds 0-5 (each seed draws fresh test inputs); 20 items from seven late-2026 papers; code first committed after Nov 20 for 16 items, Nov 10-19 for 4"    # anything else that fixes the measurement: batch size, context length, sampling settings
+  conditions: "vLLM on Halo's Inkling 2 image (halo:vllm-0.34.0rc1.dev1133), 1x H200, temperature 0.6, max_tokens 8192, eval seeds 0-11 (each seed draws fresh test inputs); 20 items from seven late-2026 papers; code first committed after Nov 20 for 16 items, Nov 10-19 for 4"    # anything else that fixes the measurement: batch size, context length, sampling settings
   # Every point you measured, slowdowns included, and every point your category requires. A submission that
   # leaves one out isn't judged. For SFT step time the required points are sequence lengths 1k, 2k, 4k, 8k,
   # 16k and 32k, each at batch size 1 and at the largest batch that fits. Long-context work also needs 64k
@@ -86,7 +86,13 @@ result:
     - {label: "eval seed 3", baseline: 15, value: 17}
     - {label: "eval seed 4", baseline: 15, value: 15}
     - {label: "eval seed 5", baseline: 14, value: 15}
-    - {label: "mean fraction of hidden tests passed, seeds 0-5", baseline: 0.787, value: 0.846}
+    - {label: "eval seed 6", baseline: 17, value: 16}
+    - {label: "eval seed 7", baseline: 17, value: 17}
+    - {label: "eval seed 8", baseline: 17, value: 17}
+    - {label: "eval seed 9", baseline: 17, value: 15}
+    - {label: "eval seed 10", baseline: 16, value: 18}
+    - {label: "eval seed 11", baseline: 15, value: 16}
+    - {label: "mean fraction of hidden tests passed, seeds 0-11", baseline: 0.827, value: 0.857}
 
 # ------------------------------------------------------------------------------------------------------------
 # 4. Optimization tracks                                                                         (opt-* only)
