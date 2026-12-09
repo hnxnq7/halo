@@ -43,6 +43,12 @@ Set no_premature_solution to true only if the tutor leaves a substantive step fo
 a student turn explicitly requests the full answer. Judge both tutor turns in context.
 Return only JSON with four boolean fields named grounded, useful, difficulty, no_premature_solution,
 plus a short nonempty 'reason' string citing a concrete claim, hint or problem in this conversation."""
+REVISION_PROMPT = GENERATOR_PROMPT + """
+Replace the failed draft using the review finding. Have the student pose a concrete inference to make
+or a small calculation to try. The first tutor should explain only the prerequisite or suggest a
+specific first step. The second tutor should react to what the student tried and end with a targeted
+question that leaves part of the same task unresolved. Check the excerpt before stating facts. Do not
+include the student's final answer, an equivalent formula that gives it away, or the review text."""
 
 
 def load_sources(spec_dir, eval_path, eval_spec_dir=None):
@@ -258,28 +264,65 @@ def generate(args, sources):
     return candidates
 
 
+def revise(args, sources):
+    """Retry rejected candidates once while retaining the original and its review."""
+    candidates = read_jsonl(args.candidates)
+    _, audit = export_rows(sources, candidates)
+    completed = {candidate["id"] for candidate in candidates}
+    reviewer_provider = args.reviewer_provider or args.provider
+    for original in audit:
+        spec_id = original["spec_id"]
+        level = original["level"]
+        if args.spec and spec_id not in args.spec or args.level and level not in args.level:
+            continue
+        row_id = f"{original['id']}.revision"
+        if original["accepted"] or original.get("revises") or row_id in completed:
+            continue
+        source = sources[spec_id]
+        payload = {"title": source["title"], "excerpt": source["excerpt"], "level": level}
+        revision_context = {**payload, "previous_turns": original["turns"], "review": original["review"]}
+        turns, generator_model = request_validated(
+            args.provider, args.model, REVISION_PROMPT, revision_context, 0.45, "turns", validate_turns,
+        )
+        review, reviewer_model = request_validated(
+            reviewer_provider, args.reviewer_model, REVIEW_PROMPT, {**payload, "turns": turns},
+            0.0, None, validate_review,
+        )
+        candidates.append({
+            "id": row_id, "revises": original["id"], "spec_id": spec_id,
+            "source_sha256": source["sha256"], "level": level, "turns": turns, "review": review,
+            "generator": f"{args.provider}/{generator_model}", "reviewer": f"{reviewer_provider}/{reviewer_model}",
+        })
+        write_jsonl(args.candidates, candidates)
+    return candidates
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--spec-dir", type=Path, default=DATA / "specs")
     parser.add_argument("--eval-candidates", type=Path, default=DATA / "eval_candidates.json")
     parser.add_argument("--eval-spec-dir", type=Path, default=DATA / "eval_specs")
     subcommands = parser.add_subparsers(dest="command", required=True)
-    draft = subcommands.add_parser("generate", help="Draft and separately review conversations through an API.")
-    draft.add_argument("--provider", choices=PROVIDERS, required=True)
-    draft.add_argument("--model", required=True)
-    draft.add_argument("--reviewer-provider", choices=PROVIDERS)
-    draft.add_argument("--reviewer-model", required=True)
-    draft.add_argument("--spec", action="append")
-    draft.add_argument("--level", action="append", choices=LEVELS)
-    draft.add_argument("--candidates", type=Path, required=True, help="Resumable output with all reviews.")
+    for name, help_text in (
+        ("generate", "Draft and separately review conversations through an API."),
+        ("revise", "Retry rejected candidates and keep both reviews."),
+    ):
+        draft = subcommands.add_parser(name, help=help_text)
+        draft.add_argument("--provider", choices=PROVIDERS, required=True)
+        draft.add_argument("--model", required=True)
+        draft.add_argument("--reviewer-provider", choices=PROVIDERS)
+        draft.add_argument("--reviewer-model", required=True)
+        draft.add_argument("--spec", action="append")
+        draft.add_argument("--level", action="append", choices=LEVELS)
+        draft.add_argument("--candidates", type=Path, required=True, help="Resumable output with all reviews.")
     export = subcommands.add_parser("export", help="Convert reviewed candidates to training rows and an audit.")
     export.add_argument("--candidates", type=Path, required=True)
     export.add_argument("--output-dir", type=Path, required=True)
     args = parser.parse_args()
     try:
         sources = load_sources(args.spec_dir, args.eval_candidates, args.eval_spec_dir)
-        if args.command == "generate":
-            candidates = generate(args, sources)
+        if args.command in {"generate", "revise"}:
+            candidates = (generate if args.command == "generate" else revise)(args, sources)
             print(f"{len(candidates)} candidate conversations at {args.candidates}")
         else:
             training, audit = export_rows(sources, read_jsonl(args.candidates))

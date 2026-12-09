@@ -24,7 +24,7 @@ def test_generator_review_resume_and_export(tmp_path, monkeypatch):
         calls.append((provider, model, system))
         assert payload["excerpt"] == sources[spec_id]["excerpt"]
         assert "reference" not in payload
-        return ({"turns": turns} if system == dialogues.GENERATOR_PROMPT else review(), model)
+        return (review() if system == dialogues.REVIEW_PROMPT else {"turns": turns}, model)
 
     monkeypatch.setattr(dialogues, "request_object", request)
     args = Namespace(
@@ -49,6 +49,14 @@ def test_generator_review_resume_and_export(tmp_path, monkeypatch):
     assert [message["role"] for message in messages[1:]] == list(dialogues.ROLES)
     with pytest.raises(ValueError, match="changed source"):
         dialogues.export_rows(sources, [{**records[0], "source_sha256": "old"}])
+    dialogues.write_jsonl(args.candidates, [rejected])
+    calls.clear()
+    revised = dialogues.revise(args, sources)
+    assert revised[0] == rejected
+    assert revised[1]["revises"] == "reject"
+    assert revised[1]["review"]["grounded"]
+    assert dialogues.revise(args, sources) == revised
+    assert [call[2] for call in calls] == [dialogues.REVISION_PROMPT, dialogues.REVIEW_PROMPT]
 
 
 def test_excludes_evaluation_papers_by_arxiv_and_omits_toy(tmp_path):

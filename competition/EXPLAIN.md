@@ -19,6 +19,8 @@ python -m projects.paper2code.explain.dialogues export \
 
 Omit `--spec` and `--level` to generate one dialogue for each of the three levels for every eligible spec. Use a new candidates path for a new run or when changing models. An interrupted run resumes by candidate ID. Sampling through hosted models may vary across runs. The audit records the model IDs returned by both endpoints and a hash of each source spec. Write the generated dataset outside Git and pass it to Rachel through the team’s private dataset workflow.
 
+Use `revise` with the same flags as `generate` to try one replacement for each rejected candidate. The generator receives the recorded reason and the original dialogue. A fresh review evaluates the replacement against the excerpt. Both original and replacement stay in the audit.
+
 Open `review/index.html` to inspect the full source excerpt, each student–tutor exchange, and the reviewer’s reason. Read rejected examples first, then check accepted examples across levels and topics. `review/audit.jsonl` links each accepted record to its one-based line in `review/explain-sft.jsonl`. A review passes only if all four criteria pass.
 
 | Check | What to look for |
