@@ -1,0 +1,74 @@
+id: rcwa-normal-tensor
+paper:
+  title: 'SPECTRA-RCWA: A Spectral Propagation Engine for Coupled-Wave Theory with Recursive Admittance (2026)'
+  arxiv_id: '2611.30305'
+  url: https://arxiv.org/abs/2611.30305
+  license: MIT (code)
+  field: computational optics
+  released: 2026-11
+  code_first_commit: '2026-11-23'
+repo:
+  url: https://github.com/hyoseokp/spectra-rcwa
+  commit: 3f5bf345f5726ce2e7c45cb49b48533ac6163933
+  path: src/spectra_rcwa/normals.py
+  symbol: normal_tensor
+excerpt: |-
+  Fourier factorisation needs, at every point of a patterned layer, the direction across the edges of the pattern. We
+  use the tensor n n^T, taken as the smoothed structure tensor of the density divided by its trace, so it needs neither a
+  sign nor a direction inside the features: it equals n n^T on a straight edge and falls to I / 2 where edges of all
+  directions are equally far.
+
+  Let rho(x) be the density on one unit cell with reciprocal lattice vectors b1 = (b1x, b1y) and b2 = (0, b2y), sampled on
+  an H x W grid (rows along b1, columns along b2). With integer Fourier indices m (rows) and n (columns), the spatial
+  frequency is G = 2 pi (m b1x, m b1y + n b2y). All operations are spectral (periodic):
+    1. Pre-smoothing: multiply the spectrum of rho by exp(-pre^2 |G|^2 / 2), with pre = max(0.006 a, A / max(H, W)), where
+       a and A are the shorter and the longer period.
+    2. Gradient: d_x and d_y are the real parts of the inverse transforms of i G_x and i G_y times that spectrum.
+    3. Structure tensor: J = (d_x^2, d_y^2, d_x d_y), each component smoothed by dividing its spectrum by
+       1 + (0.045 a)^2 |G|^2.
+    4. Normalisation: (J + f (1/2, 1/2, 0)) / (J_xx + J_yy + f) pointwise, with the floor f = 1e-9 times the largest trace
+       of the layer plus 1e-30, so a uniform layer gives I / 2.
+signature: 'def normal_tensor(rho, period, b):'
+docstring: 'rho: tensor (D, H, W) of densities for D layers; period: (p1, p2) the two periods; b: ((b1x, b1y), (b2x, b2y))
+  the reciprocal lattice vectors (b2x is 0). Return a float64 tensor (D, 3, H, W) with the components (xx, yy, xy).'
+entry_point: normal_tensor
+prelude: |
+  import math
+  import torch
+reference: |
+  LENGTH = 0.045                                             # decay length of the smoothing, in the shorter period
+  PRE = 0.006                                                # width of the edges the gradient is taken of, in the shorter period (at least one sample)
+
+
+  def normal_tensor(rho: torch.Tensor, period, b) -> torch.Tensor:
+      """[D, 3, H, W] (xx, yy, xy), float64 and differentiable, of densities [D, H, W] on a cell with reciprocal lattice vectors ``b``."""
+      rho = rho.to(torch.float64)
+      h, w = rho.shape[-2:]
+      (b1x, b1y), (_, b2y) = b
+      m = torch.fft.fftfreq(h, d=1.0 / h, dtype=torch.float64, device=rho.device)[:, None]
+      n = torch.fft.fftfreq(w, d=1.0 / w, dtype=torch.float64, device=rho.device)[None, :]
+      gx, gy = 2 * math.pi * m * b1x, 2 * math.pi * (m * b1y + n * b2y)
+      g2 = gx ** 2 + gy ** 2
+      short = min(period)
+      pre = max(PRE * short, max(period) / max(h, w))
+      f = torch.fft.fft2(rho) * torch.exp(-0.5 * pre ** 2 * g2)
+      dx, dy = torch.fft.ifft2(1j * gx * f).real, torch.fft.ifft2(1j * gy * f).real
+      j = torch.fft.ifft2(torch.fft.fft2(torch.stack((dx * dx, dy * dy, dx * dy), 1)) / (1 + (LENGTH * short) ** 2 * g2)).real
+      trace = j[:, :1] + j[:, 1:2]
+      floor = 1e-9 * trace.detach().amax((2, 3), keepdim=True) + 1e-30
+      half = torch.tensor([0.5, 0.5, 0.0], dtype=torch.float64, device=rho.device)[None, :, None, None]
+      return (j + floor * half) / (trace + floor)            # a uniform layer gets I / 2
+make_inputs: |
+  def make_inputs(rng):
+      D, H, W = int(rng.integers(1, 3)), int(rng.integers(6, 20)), int(rng.integers(6, 20))
+      p1, p2 = float(rng.uniform(0.5, 2.0)), float(rng.uniform(0.5, 2.0))
+      ang = float(rng.choice([90.0, 60.0, 75.0]))
+      s = math.sin(math.radians(ang)); c = math.cos(math.radians(ang))
+      b = [[1.0 / (p1 * s), -c / (p1 * s)], [0.0, 1.0 / p2]]
+      rho = (rng.random((D, H, W)) < 0.5).astype(float)
+      if rng.random() < 0.2:
+          rho[0] = 1.0
+      return {"args": [torch.tensor(rho), [p1, p2], b], "kwargs": {}}
+n_cases: 8
+rtol: 1.0e-08
+atol: 1.0e-10

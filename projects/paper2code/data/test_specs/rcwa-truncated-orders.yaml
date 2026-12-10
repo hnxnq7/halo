@@ -1,0 +1,58 @@
+id: rcwa-truncated-orders
+paper:
+  title: 'SPECTRA-RCWA: A Spectral Propagation Engine for Coupled-Wave Theory with Recursive Admittance (2026)'
+  arxiv_id: '2611.30305'
+  url: https://arxiv.org/abs/2611.30305
+  license: MIT (code)
+  field: computational optics
+  released: 2026-11
+  code_first_commit: '2026-11-23'
+repo:
+  url: https://github.com/hyoseokp/spectra-rcwa
+  commit: 3f5bf345f5726ce2e7c45cb49b48533ac6163933
+  path: src/spectra_rcwa/geometry.py
+  symbol: truncated_orders
+excerpt: |-
+  The fields in a layer are expanded in the diffraction orders (m, n) of a 2-D lattice with lattice vectors a1 and a2
+  at an angle theta to each other (theta = 90 degrees for a rectangular lattice). Given the order limits (M, N), the solver
+  keeps either a rectangular set of orders, |m| <= M and |n| <= N, or a circular set: the orders inside the ellipse through
+  (M, 0) and (0, N) that has the symmetry of the lattice,
+
+      (m/M)^2 + (n/N)^2 - 2 (m/M) (n/N) cos(theta) <= 1,
+
+  which is a circle in the reciprocal plane when M and N are in the ratio of the periods. On an oblique lattice this ellipse
+  reaches beyond |m| = M and |n| = N: its extent along m is M / sin(theta) and along n is N / sin(theta). The default
+  ("auto") is rectangular truncation on a rectangular lattice and circular truncation otherwise. When one of the limits is 0
+  the set is a single row of orders and is kept rectangular. Points on the boundary of the ellipse are kept.
+signature: 'def truncated_orders(orders, lattice_angle_deg=90.0, truncation="auto"):'
+docstring: 'orders: (M, N); lattice_angle_deg: theta in degrees; truncation: "rectangular", "circular" or "auto". Return the
+  kept orders as a list of (m, n) tuples ordered by m, then n (n varies fastest), each from its most negative value up; compare
+  with a tolerance of 1e-9 at the boundary.'
+entry_point: truncated_orders
+prelude: |
+  import math
+reference: |
+  def truncated_orders(orders, lattice_angle_deg: float = 90.0, truncation: str = "auto") -> list[tuple[int, int]]:
+      """The diffraction orders (m, n) kept, n fastest; the (0, 0) order is in the middle.
+
+      "rectangular": |m| <= M and |n| <= N.  "circular": the ellipse through the orders (M, 0) and (0, N) that has the symmetry of the lattice,
+      (m/M)^2 + (n/N)^2 - 2 (m/M) (n/N) cos(lattice angle) <= 1; a circle in the reciprocal plane if M and N are in the ratio of the periods.
+      "auto": rectangular at 90 degrees, circular otherwise."""
+      ox, oy = orders
+      if truncation == "auto":
+          truncation = "rectangular" if lattice_angle_deg == 90 else "circular"
+      if truncation == "rectangular" or min(ox, oy) == 0:
+          return [(m, n) for m in range(-ox, ox + 1) for n in range(-oy, oy + 1)]
+      c = 0.0 if lattice_angle_deg == 90 else math.cos(math.radians(lattice_angle_deg))
+      s = math.sqrt(1 - c * c)
+      ex, ey = int(ox / s + 1e-9), int(oy / s + 1e-9)
+      return [(m, n) for m in range(-ex, ex + 1) for n in range(-ey, ey + 1)
+              if (m / ox) ** 2 + (n / oy) ** 2 - 2 * (m / ox) * (n / oy) * c <= 1 + 1e-9]
+make_inputs: |
+  def make_inputs(rng):
+      orders = [int(rng.integers(0, 6)), int(rng.integers(0, 6))]
+      angle = float(rng.choice([90.0, 60.0, 75.0, 45.0, 120.0]))
+      return {"args": [orders], "kwargs": {"lattice_angle_deg": angle, "truncation": str(rng.choice(["auto", "rectangular", "circular"]))}}
+n_cases: 10
+rtol: 1.0e-09
+atol: 0.0

@@ -1,0 +1,113 @@
+id: stpx-release-sensitivities
+paper:
+  title: Local credit assignment through short-term synaptic states in spiking networks (2026)
+  arxiv_id: '2611.41080'
+  url: https://arxiv.org/abs/2611.41080
+  license: BSD-3-Clause (code)
+  field: computational neuroscience
+  released: 2026-11
+  code_first_commit: '2026-11-27'
+repo:
+  url: https://github.com/mjadiaz/stpx-eprop
+  commit: a105fe0434ad0ff2028572c41938dad212b46a60
+  path: stpx/synapses.py
+  symbol: step, sensitivity, simulate
+excerpt: |-
+  We simulate leaky integrate-and-fire neurons with time step dt = 10 ms. The release follows Tsodyks-Markram (TM)
+  dynamics, which depend on the available resources x (depression variable) and the utilisation u (facilitation
+  variable). At step t the synapse processes the spike of the previous step, z = z_j^{t-1}: it releases q^t from the state
+  s^t = (u^t, x^t) and produces s^{t+1}:
+
+      u+ = u^t + U (1 - u^t) z,            q^t = A_0 u+ x^t z,
+      u^{t+1} = d_F u+,                    x^{t+1} = 1 - d_D (1 - x^t + u+ x^t z),
+
+  with d_F = exp(-dt / tau_F) and d_D = exp(-dt / tau_D). A synapse starts at rest, u = 0 and x = 1.
+
+  Differentiating one TM step gives a linear forward recursion for the eligibility traces. Its coefficients are the
+  partial derivatives of the step at (u, x) = s^t and z = z^{t-1}:
+
+      J_s^t = d s^{t+1} / d s^t   = [[ d_F (1 - U z),          0               ],
+                                     [ -d_D x z (1 - U z),     d_D (1 - u+ z)  ]]
+      j_z^t = d s^{t+1} / d z     = ( d_F U (1 - u),  -d_D x (u+ + z U (1 - u)) )
+      q_s^t = d q^t / d s^t       = ( A_0 x z (1 - U z),  A_0 u+ z )
+      q_z^t = d q^t / d z         = A_0 x (u+ + z U (1 - u)).
+signature: 'def release_and_sensitivities(U, tau_d, tau_f, spikes):'
+docstring: 'U: utilisation increment; tau_d, tau_f: time constants in ms; spikes: 1-D array of the presynaptic input z at
+  each step (values in [0, 1]). Work per unit A_0 (A_0 = 1). Return (q, C): q is the release at each step, shape (T,); C has
+  shape (8, T) and holds, at each step t, the coefficients evaluated at the state s^t before the step, in the order d u''/d
+  u, d x''/d u, d x''/d x, d u''/d z, d x''/d z, d q/d u, d q/d x, d q/d z.'
+entry_point: release_and_sensitivities
+prelude: |
+  import numpy as np
+  from typing import NamedTuple
+reference: |
+  DT = 10.0  # time step (ms), from stpx/constants.py
+
+
+  def step(u, x, z, U, d_f, d_d):
+      """One step of Eq. (2) for the presynaptic spike z of the previous step.
+
+      Returns:
+        The next state (u, x) and the release per spike amplitude, u+ x z (without A0).
+      """
+      u_plus = u + U * (1.0 - u) * z
+      return d_f * u_plus, 1.0 - d_d * (1.0 - x + u_plus * x * z), u_plus * x * z
+
+
+  class Sensitivity(NamedTuple):
+      """Coefficients of Eq. (11), per unit A0, for the state s = (u, x)."""
+      uu: object   # J_s: d u' / d u
+      xu: object   # J_s: d x' / d u
+      xx: object   # J_s: d x' / d x   (d u' / d x = 0)
+      u_z: object  # j_z: d u' / d z
+      x_z: object  # j_z: d x' / d z
+      q_u: object  # q_s: d q / d u
+      q_x: object  # q_s: d q / d x
+      q_z: object  # q_z: d q / d z, the immediate release (b1)
+
+
+  def sensitivity(u, x, z, U, d_f, d_d):
+      """Derivatives of one step of Eq. (2) with respect to its state and its spike (Eq. 11)."""
+      u_plus = u + U * (1.0 - u) * z
+      dq_dz = x * (u_plus + z * U * (1.0 - u))
+      return Sensitivity(
+          uu=d_f * (1.0 - U * z),
+          xu=-d_d * x * z * (1.0 - U * z),
+          xx=d_d * (1.0 - u_plus * z),
+          u_z=d_f * U * (1.0 - u),
+          x_z=-d_d * dq_dz,
+          q_u=x * z * (1.0 - U * z),
+          q_x=u_plus * z,
+          q_z=dq_dz,
+      )
+
+
+  def simulate(U, tau_d, tau_f, spikes):
+      """Release per spike (without A0) of one synapse from rest, for a spike train (T,) in steps."""
+      d_f, d_d = np.exp(-DT / tau_f), np.exp(-DT / tau_d)
+      u, x, out = 0.0, 1.0, []
+      for z in spikes:
+          u, x, r = step(u, x, float(z), U, d_f, d_d)
+          out.append(r)
+      return np.array(out)
+
+
+  # Wrapper (ours): the release train of simulate() and the Eq. (11) coefficients at every step, along the same trajectory.
+  def release_and_sensitivities(U, tau_d, tau_f, spikes):
+      d_f, d_d = np.exp(-DT / tau_f), np.exp(-DT / tau_d)
+      u, x, sens = 0.0, 1.0, []
+      for z in spikes:
+          sens.append(list(sensitivity(u, x, float(z), U, d_f, d_d)))
+          u, x, _ = step(u, x, float(z), U, d_f, d_d)
+      return simulate(U, tau_d, tau_f, spikes), np.array(sens).T
+make_inputs: |
+  def make_inputs(rng):
+      T = int(rng.integers(5, 30))
+      z = (rng.random(T) < 0.4).astype(float)
+      if rng.random() < 0.3:
+          z = z * rng.uniform(0, 1, T)
+      U, tau_d, tau_f = [(0.05, 100.0, 1000.0), (0.5, 1000.0, 20.0), (float(rng.uniform(0.1, 0.9)), float(rng.uniform(50, 800)), float(rng.uniform(20, 800)))][int(rng.integers(0, 3))]
+      return {"args": [U, tau_d, tau_f, z], "kwargs": {}}
+n_cases: 8
+rtol: 1.0e-09
+atol: 1.0e-12

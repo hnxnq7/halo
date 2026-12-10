@@ -1,0 +1,63 @@
+id: deff-cluster-robust-se
+paper:
+  title: 'How Many Sources, Not Just How Many Problems: Planning the Precision of LLM Evaluations (2026)'
+  arxiv_id: '2611.33622'
+  url: https://arxiv.org/abs/2611.33622
+  license: MIT (code)
+  field: statistics
+  released: 2026-11
+  code_first_commit: '2026-11-24'
+repo:
+  url: https://github.com/Guang627/deff-eval
+  commit: b8dac4e8c894896c8bfc1748b7d6b9ce5caaba09
+  path: src/passk_smooth/inference.py
+  symbol: cluster_robust_se, design_effect
+excerpt: |-
+  An evaluation score is the mean of m per-problem contributions c_1, ..., c_m. Problems that come from the same source
+  (a shared benchmark family, document or template) are correlated, so the usual i.i.d. standard error,
+      SE_iid = sqrt( sum_i (c_i - c_bar)^2 / (m (m - 1)) ),
+  understates the uncertainty. We use the cluster-robust (CR1) standard error over the g source clusters,
+      SE_cl = sqrt( g / (g - 1) * sum_s ( sum_{i in s} (c_i - c_bar) )^2 ) / m,
+  (with no small-sample factor when g = 1), and report the design effect
+      DEFF = (SE_cl / SE_iid)^2,
+  the factor by which clustering inflates the variance of the mean.
+signature: 'def cluster_se_and_deff(contrib, clusters):'
+docstring: 'contrib: 1-D float array of m >= 2 contributions; clusters: 1-D array of m cluster labels (ints or strings). Return
+  (se_iid, se_cluster, deff) as floats.'
+entry_point: cluster_se_and_deff
+prelude: |
+  import numpy as np
+reference: |
+  def cluster_robust_se(contrib: np.ndarray, clusters: np.ndarray | None = None) -> float:
+      c = np.asarray(contrib, float)
+      m = c.size
+      r = c - c.mean()
+      if clusters is None:
+          return float(np.sqrt(r @ r / (m * (m - 1))))
+      _, inv = np.unique(clusters, return_inverse=True)
+      sums = np.bincount(inv, weights=r)
+      g = sums.size
+      adj = g / (g - 1) if g > 1 else 1.0
+      return float(np.sqrt(adj * (sums @ sums)) / m)
+
+
+  def design_effect(contrib: np.ndarray, clusters: np.ndarray) -> float:
+      return (cluster_robust_se(contrib, clusters) / cluster_robust_se(contrib)) ** 2
+
+
+  # Wrapper (ours).
+  def cluster_se_and_deff(contrib, clusters):
+      return cluster_robust_se(contrib), cluster_robust_se(contrib, clusters), design_effect(contrib, clusters)
+make_inputs: |
+  def make_inputs(rng):
+      m = int(rng.integers(4, 30))
+      g = int(rng.integers(1, min(m, 8) + 1))
+      labels = rng.integers(0, g, size=m)
+      c = (rng.random(m) < 0.6).astype(float) if rng.random() < 0.5 else rng.normal(size=m)
+      if c.std() == 0:
+          c[0] = 1 - c[0]
+      names = np.array(["src%d" % v for v in labels]) if rng.random() < 0.5 else labels
+      return {"args": [c, names.tolist()], "kwargs": {}}
+n_cases: 10
+rtol: 1.0e-09
+atol: 1.0e-12

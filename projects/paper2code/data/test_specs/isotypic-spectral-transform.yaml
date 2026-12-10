@@ -1,0 +1,269 @@
+id: isotypic-spectral-transform
+paper:
+  title: 'Exact long-time symmetry preservation in phase-field simulations: isotypic spectral schemes that are equivariant
+    in floating-point arithmetic (2026)'
+  arxiv_id: '2611.38449'
+  url: https://arxiv.org/abs/2611.38449
+  license: MIT (code)
+  field: numerical analysis
+  released: 2026-11
+  code_first_commit: '2026-11-26'
+repo:
+  url: https://github.com/minghuili123456789/isotypic-phase-field
+  commit: fc593569405a4d4a31a864c13ddc8db64dda36de
+  path: dropin-library-backends/python_numpy_scipy/isotypic_spectral.py
+  symbol: IsotypicBackend.to_spec, IsotypicBackend.to_phys
+excerpt: |-
+  Spectral transforms act on each isotypic channel separately, so every operator keeps each symmetry subspace invariant.
+  A field on a periodic grid with N points per axis (M = N / 2) is stored as 2^d channels along a last axis, with channel
+  index c = sum_i sigma_i 2^i (bit i of c is the parity sigma_i of the channel along axis i).
+
+  Reflection group (type I, grid-centred). Each channel lives on {0, h, ..., M h}^d. Along an axis where the channel is
+  even (sigma_i = 0) the transform is the DCT-I on all M + 1 points; along an axis where it is odd (sigma_i = 1) it is
+  the DST-I on the M - 1 interior points 1..M-1, and the coefficients at 0 and M are exactly zero. The transforms are
+  tensor products of these 1-D transforms, applied axis by axis in order 0, 1, ..., d-1 (unnormalised, as in
+  scipy.fft.dct / dst with type 1). The inverse applies the same transforms again, each followed by a factor 1 / (2M).
+
+  Half-period translation group T_2. Each channel is indexed by its wavenumber parity and is stored on the half-box
+  {0, ..., M-1}^d. Along an axis with even parity the transform is the plain M-point FFT; along an axis with odd parity
+  it is the twiddled FFT
+      u_hat_{2m+1} = sum_{j=0}^{M-1} (u_j e^{-i pi j / M}) e^{-i 2 pi m j / M},
+  and the inverse is the IFFT followed by multiplication with e^{+i pi j / M}, keeping the real part at the end.
+signature: 'def isotypic_transform(U, mode, inverse=False):'
+docstring: 'U: numpy array of channels, shape (M + 1,) * d + (2 ** d,) for mode "AR" or (M,) * d + (2 ** d,) for mode "T2",
+  with d in {1, 2, 3} (real-valued). mode: "AR" (reflection, type I) or "T2". inverse: apply the inverse transform. Return
+  the transformed channels, same shape; for the forward T2 transform return the complex result as a float array with a trailing
+  axis of length 2 (real, imaginary).'
+entry_point: isotypic_transform
+prelude: |
+  import numpy as np
+  from scipy.fft import dct, dst, fft, ifft
+reference: |
+  class IsotypicBackend:
+      def __init__(self, d: int, N: int, mode: str = "AR"):
+          """
+          Parameters
+          ----------
+          d : int
+              Spatial dimension (1, 2, or 3).
+          N : int
+              Periodic grid size per axis (even for 'AR', divisible by 4 for 'T2').
+          mode : {'AR', 'T2'}
+              'AR': reflection isotypic (DCT-I / DST-I on [0, pi]^d)
+              'T2': half-period translation isotypic (twiddled FFT on [0, pi)^d)
+          """
+          self.d = d
+          self.N = N
+          self.M = N // 2
+          self.nc = 1 << d
+          self.mode = mode.upper()
+
+          if self.mode == "AR":
+              k1 = np.arange(self.M + 1, dtype=float)
+              grids = np.meshgrid(*([k1] * d), indexing="ij")
+              k2 = sum(g**2 for g in grids)
+              self.K2 = np.repeat(k2[..., None], self.nc, axis=-1)
+          elif self.mode == "T2":
+              assert N % 4 == 0, "N must be divisible by 4 for T2 mode."
+              j = np.arange(self.M, dtype=float)
+              self.tw = np.exp(-1j * np.pi * j / self.M)
+              base = np.concatenate([np.arange(self.M // 2), np.arange(-self.M // 2, 0)])
+              ke = 2.0 * base
+              ko = 2.0 * base + 1.0
+              K1 = (ke, ko)
+              self.K2 = np.zeros((self.M,) * d + (self.nc,), dtype=float)
+              for c in range(self.nc):
+                  axes_k = [K1[(c >> ax) & 1] for ax in range(d)]
+                  grids = np.meshgrid(*axes_k, indexing="ij")
+                  self.K2[..., c] = sum(g**2 for g in grids)
+          else:
+              raise ValueError("mode must be 'AR' or 'T2'")
+
+      # ------------------------------------------------------------------
+      # Transforms (replace standard np.fft.fftn / ifftn)
+      # ------------------------------------------------------------------
+      def to_spec(self, U: np.ndarray) -> np.ndarray:
+          if self.mode == "AR":
+              W = np.zeros_like(U, dtype=float)
+              for c in range(self.nc):
+                  A = U[..., c].copy()
+                  for ax in range(self.d):
+                      if (c >> ax) & 1:
+                          # DST-I on interior points 1..M-1 (exact zeros at 0 and M)
+                          sl = [slice(None)] * self.d
+                          sl[ax] = slice(1, self.M)
+                          B = np.zeros_like(A)
+                          B[tuple(sl)] = dst(A[tuple(sl)], type=1, axis=ax)
+                          A = B
+                      else:
+                          A = dct(A, type=1, axis=ax)
+                  W[..., c] = A
+              return W
+          else:
+              W = np.zeros(U.shape, dtype=np.complex128)
+              for c in range(self.nc):
+                  A = U[..., c].astype(np.complex128, copy=True)
+                  for ax in range(self.d):
+                      if (c >> ax) & 1:
+                          shp = [1] * self.d
+                          shp[ax] = self.M
+                          A = fft(A * self.tw.reshape(shp), axis=ax)
+                      else:
+                          A = fft(A, axis=ax)
+                  W[..., c] = A
+              return W
+
+      def to_phys(self, Uh: np.ndarray) -> np.ndarray:
+          if self.mode == "AR":
+              W = np.zeros_like(Uh, dtype=float)
+              scale = 1.0 / (2.0 * self.M)
+              for c in range(self.nc):
+                  A = Uh[..., c].copy()
+                  for ax in range(self.d):
+                      if (c >> ax) & 1:
+                          sl = [slice(None)] * self.d
+                          sl[ax] = slice(1, self.M)
+                          B = np.zeros_like(A)
+                          B[tuple(sl)] = dst(A[tuple(sl)], type=1, axis=ax) * scale
+                          A = B
+                      else:
+                          A = dct(A, type=1, axis=ax) * scale
+                  W[..., c] = A
+              return W
+          else:
+              W = np.zeros(Uh.shape, dtype=float)
+              for c in range(self.nc):
+                  A = Uh[..., c].copy()
+                  for ax in range(self.d):
+                      if (c >> ax) & 1:
+                          shp = [1] * self.d
+                          shp[ax] = self.M
+                          A = ifft(A, axis=ax) * np.conj(self.tw).reshape(shp)
+                      else:
+                          A = ifft(A, axis=ax)
+                  W[..., c] = A.real
+              return W
+
+      # ------------------------------------------------------------------
+      # Nonlinearities (replace pointwise u**3 or F(u))
+      # ------------------------------------------------------------------
+      def cube(self, U: np.ndarray) -> np.ndarray:
+          """Exact Z_2^d-graded cubic nonlinearity (u^3)_sigma."""
+          A = U.reshape(-1, self.nc)
+          A2 = np.zeros_like(A)
+          A3 = np.zeros_like(A)
+          for r in range(self.nc):
+              for a in range(self.nc):
+                  A2[:, r] += A[:, a] * A[:, a ^ r]
+          for s in range(self.nc):
+              for r in range(self.nc):
+                  A3[:, s] += A2[:, r] * A[:, s ^ r]
+          return A3.reshape(U.shape)
+
+      def orbit(self, U: np.ndarray, F_odd) -> np.ndarray:
+          """Odd-exact Walsh-Hadamard orbit evaluation for general odd F(u)."""
+          V = U.reshape(-1, self.nc).copy()
+          for i in range(self.d):
+              step = 1 << i
+              W = V.copy()
+              for c in range(self.nc):
+                  if not (c & step):
+                      p, q = V[:, c], V[:, c | step]
+                      W[:, c] = p + q
+                      W[:, c | step] = p - q
+              V = W
+          V = F_odd(V)
+          for i in range(self.d):
+              step = 1 << i
+              W = V.copy()
+              for c in range(self.nc):
+                  if not (c & step):
+                      p, q = V[:, c], V[:, c | step]
+                      W[:, c] = 0.5 * (p + q)
+                      W[:, c | step] = 0.5 * (p - q)
+              V = W
+          return V.reshape(U.shape)
+
+      # ------------------------------------------------------------------
+      # Split / assemble helpers between full N^d periodic grid and channels
+      # ------------------------------------------------------------------
+      def split(self, u: np.ndarray) -> np.ndarray:
+          if self.mode == "AR":
+              refl = np.concatenate([[0], np.arange(self.N - 1, 0, -1)])
+              vals = [u.astype(float)]
+              # Iterate axes from d-1 down to 0 so axis `ax` maps to bit `ax` in channel index c
+              for ax in range(self.d - 1, -1, -1):
+                  nv = []
+                  for v in vals:
+                      vr = np.take(v, refl, axis=ax)
+                      sl = [slice(None)] * self.d
+                      sl[ax] = slice(0, self.M + 1)
+                      ve = 0.5 * (v + vr)[tuple(sl)]
+                      vo = 0.5 * (v - vr)[tuple(sl)]
+                      sl0 = [slice(None)] * self.d; sl0[ax] = 0
+                      slM = [slice(None)] * self.d; slM[ax] = self.M
+                      vo[tuple(sl0)] = 0.0
+                      vo[tuple(slM)] = 0.0
+                      nv.extend([ve, vo])
+                  vals = nv
+              return np.stack(vals, axis=-1)
+          else:
+              vals = [u.astype(float)]
+              for ax in range(self.d - 1, -1, -1):
+                  nv = []
+                  for v in vals:
+                      sl1 = [slice(None)] * self.d; sl1[ax] = slice(0, self.M)
+                      sl2 = [slice(None)] * self.d; sl2[ax] = slice(self.M, self.N)
+                      nv.append(0.5 * (v[tuple(sl1)] + v[tuple(sl2)]))
+                      nv.append(0.5 * (v[tuple(sl1)] - v[tuple(sl2)]))
+                  vals = nv
+              return np.stack(vals, axis=-1)
+
+      def assemble(self, U: np.ndarray) -> np.ndarray:
+          u = np.zeros((self.N,) * self.d, dtype=float)
+          if self.mode == "AR":
+              idx = np.concatenate([np.arange(self.M + 1), np.arange(self.M - 1, 0, -1)])
+              sgn = np.concatenate([np.ones(self.M + 1), -np.ones(self.M - 1)])
+          else:
+              idx = np.concatenate([np.arange(self.M), np.arange(self.M)])
+              sgn = np.concatenate([np.ones(self.M), -np.ones(self.M)])
+          for c in range(self.nc):
+              A = U[..., c]
+              for ax in range(self.d):
+                  A = np.take(A, idx, axis=ax)
+                  if (c >> ax) & 1:
+                      shp = [1] * self.d; shp[ax] = self.N
+                      A = A * sgn.reshape(shp)
+              u += A
+          return u
+
+
+  # Wrapper (ours): the grid size N follows from the channel shape; complex T2 spectra are split into (real, imaginary).
+  def isotypic_transform(U, mode, inverse=False):
+      d = int(U.shape[-1]).bit_length() - 1
+      n = U.shape[0]
+      N = 2 * (n - 1) if mode == "AR" else 2 * n
+      b = IsotypicBackend(d, N, mode)
+      out = b.to_phys(U) if inverse else b.to_spec(U)
+      if np.iscomplexobj(out):
+          out = np.stack([out.real, out.imag], axis=-1)
+      return out
+make_inputs: |
+  def make_inputs(rng):
+      d = int(rng.integers(1, 4))
+      mode = str(rng.choice(["AR", "T2"]))
+      N = int(rng.choice([4, 8] if d < 3 else [4]))
+      n = N // 2 + 1 if mode == "AR" else N // 2
+      inverse = bool(rng.random() < 0.4)
+      U = rng.normal(size=(n,) * d + (2 ** d,))
+      if mode == "AR":
+          for c in range(2 ** d):
+              for ax in range(d):
+                  if (c >> ax) & 1:
+                      sl = [slice(None)] * d + [c]
+                      sl[ax] = 0; U[tuple(sl)] = 0.0
+                      sl[ax] = n - 1; U[tuple(sl)] = 0.0
+      return {"args": [U, mode], "kwargs": {"inverse": inverse}}
+n_cases: 10
+rtol: 1.0e-10
+atol: 1.0e-11

@@ -1,6 +1,6 @@
-"""Report token n-gram overlap between each held-out eval spec and the training specs.
+"""Report token n-gram overlap between each held-out spec (eval and test splits) and the training specs.
 
-For every eval spec, the fraction of its reference code's n-grams (whitespace-and-punctuation tokens) that also
+For every held-out spec, the fraction of its reference code's n-grams (whitespace-and-punctuation tokens) that also
 occur anywhere in the training specs' references or solutions. Exits non-zero if any eval spec reaches --max.
 """
 import argparse
@@ -29,11 +29,11 @@ def main():
         s = yaml.safe_load(p.read_text())
         train |= ngrams(s.get("reference", "") + "\n" + s.get("solution", ""), args.n)
     worst = 0.0
-    for p in sorted((ROOT / "data/eval_specs").glob("*.yaml")):
+    for p in sorted([*(ROOT / "data/eval_specs").glob("*.yaml"), *(ROOT / "data/test_specs").glob("*.yaml")]):
         grams = ngrams(yaml.safe_load(p.read_text())["reference"], args.n)
         frac = len(grams & train) / max(len(grams), 1)
         worst = max(worst, frac)
-        print(f"{frac:6.3f}  {p.stem}")
+        print(f"{frac:6.3f}  {p.parent.name}/{p.stem}")
     print(f"max overlap {worst:.3f} at n={args.n}")
     sys.exit(1 if worst >= args.max else 0)
 

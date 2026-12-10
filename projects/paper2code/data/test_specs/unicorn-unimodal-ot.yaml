@@ -1,0 +1,85 @@
+id: unicorn-unimodal-ot
+paper:
+  title: 'Unimodal, Calibrated, and Order-Aware: A Deep Architecture for Reliable Ordinal Regression (UnicornNet, 2026)'
+  arxiv_id: '2612.05653'
+  url: https://arxiv.org/abs/2612.05653
+  license: MIT (code)
+  field: ml
+  released: 2026-12
+  code_first_commit: '2026-12-02'
+repo:
+  url: https://github.com/shaham-lab/UnicornNet
+  commit: 61b22f54a1da62fed46a6647f3ce56162829a8e9
+  path: unicornnet/layers.py, unicornnet/losses.py
+  symbol: UnimodalNormal.calc_normal_output_probs, UnimodalNormal.get_outputs, OTLoss
+excerpt: |-
+  UnicornNet head. Two heads predict a location mu in [-1, 1] (a tanh activation) and a scale sigma > 0 (a softplus
+  activation, clamped to [0.1, 100]). The interval [-L, L] (L = 1) is split into k equal bins, one per ordered class, and
+  the probability of class j is the mass of the normal distribution N(mu, sigma^2) in its bin, renormalised so the k
+  probabilities sum to one. The output is therefore unimodal for every input, with its peak at the bin of mu.
+
+  Loss. We train with the expected optimal transport cost between the predicted distribution p and the one-hot label of
+  the true class i, which for a one-hot target is sum_j p_j C(i, j), with the linear cost C(i, j) = |i - j| / k. The loss
+  is averaged over the batch.
+signature: 'def unicorn_head(h_mu, h_sigma, targets, num_classes, bins_limit=1.0):'
+docstring: 'h_mu, h_sigma: float tensors (B, 1), the pre-activation outputs of the two heads; targets: long tensor (B,) of
+  class indices in 0..k-1; num_classes: k; bins_limit: L. Return (probs, loss): probs is a float32 tensor (B, k), loss a scalar
+  tensor.'
+entry_point: unicorn_head
+prelude: |
+  import numpy as np
+  import torch
+  import torch.nn as nn
+  import torch.nn.functional as F
+reference: |
+  # calc_normal_output_probs is UnimodalNormal.calc_normal_output_probs with `self` fields passed as arguments.
+  def calc_normal_output_probs(mu, sig, num_classes, bins_limit=1., dist_func='Normal'):
+      thresholds = torch.arange(0, num_classes + 1, device=mu.device) / num_classes \
+          * (2 * bins_limit) - bins_limit
+      dist = getattr(torch.distributions, dist_func)(mu, sig)
+      probs = torch.zeros(mu.size(0), num_classes, device=mu.device).float()
+      for i in range(num_classes):
+          probs[:, i] = (dist.cdf(thresholds[i + 1]) - dist.cdf(thresholds[i])).squeeze()
+      norm_matrix = torch.diag(1. / torch.sum(probs, dim=1))
+      return torch.matmul(norm_matrix, probs)
+
+
+  class OTLoss(nn.Module):
+      """UnicornNet: expected optimal transport cost between the output and the one-hot label.
+
+      The cost of predicting class j for true class i is |i - j| / k ('linear', used in the paper)
+      or its square ('quadratic').
+      """
+
+      def __init__(self, n_classes, cost='linear'):
+          super().__init__()
+          assert cost in ('linear', 'quadratic')
+          self.num_classes = n_classes
+          C0 = np.expand_dims(np.arange(n_classes), 0).repeat(n_classes, axis=0) / self.num_classes
+          C1 = np.expand_dims(np.arange(n_classes), 1).repeat(n_classes, axis=1) / self.num_classes
+          self.C = np.abs(C0 - C1)
+          if cost == 'quadratic':
+              self.C = self.C ** 2
+
+      def forward(self, output_probs, target_class):
+          C = torch.tensor(self.C, device=output_probs.device).float()
+          costs = C[target_class.long()]
+          transport_costs = torch.sum(costs * output_probs, dim=1)
+          return torch.mean(transport_costs)
+
+
+  # Wrapper (ours): the head's activations (UnimodalNormal.get_outputs), then the class probabilities and the OT loss.
+  def unicorn_head(h_mu, h_sigma, targets, num_classes, bins_limit=1.0):
+      mu = torch.tanh(h_mu)
+      sig = F.softplus(h_sigma).clamp(min=0.1, max=1e2)
+      probs = calc_normal_output_probs(mu, sig, num_classes, bins_limit)
+      return probs, OTLoss(num_classes)(probs, targets)
+make_inputs: |
+  def make_inputs(rng):
+      B, k = int(rng.integers(1, 6)), int(rng.integers(2, 9))
+      f = lambda a: torch.tensor(a, dtype=torch.float32)
+      return {"args": [f(rng.normal(0, 1.5, size=(B, 1))), f(rng.normal(-1, 2, size=(B, 1))),
+                       torch.tensor(rng.integers(0, k, size=B)), k], "kwargs": {}}
+n_cases: 10
+rtol: 1.0e-05
+atol: 1.0e-06

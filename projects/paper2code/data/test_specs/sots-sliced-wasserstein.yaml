@@ -1,0 +1,182 @@
+id: sots-sliced-wasserstein
+paper:
+  title: 'SOTS: Signature-based Optimal Transport Selection (2026)'
+  arxiv_id: '2611.31525'
+  url: https://arxiv.org/abs/2611.31525
+  license: MIT (code)
+  field: ml
+  released: 2026-11
+  code_first_commit: '2026-11-23'
+repo:
+  url: https://github.com/khalidchdid/SOTS
+  commit: 9167ba4927ec458035434f0032fe128a8cad9492
+  path: modules/optimal_transport/torch_sliced_wasserstein.py
+  symbol: SlicedWassersteinTorch.compute_batch (uniform, ebsw), SlicedWassersteinTorch._wasserstein_1d_exact_batched
+excerpt: |-
+  Greedy coreset selection scores each candidate coreset C (k points) by its sliced Wasserstein distance to the full
+  dataset X (n points) in the signature space. For L unit directions theta_1, ..., theta_L, both point sets are
+  projected onto each direction, and the 1-D distance between the two projected empirical measures (uniform weights 1/k
+  and 1/n, which may differ in size) is computed exactly in the quantile domain:
+
+      W_p^p(mu, nu) = int_0^1 | F_mu^{-1}(t) - F_nu^{-1}(t) |^p dt,
+
+  where F^{-1} is the (left-continuous) empirical quantile function. Both quantile functions are piecewise constant, with
+  breakpoints at i/k and j/n, so the integral is a finite sum over the merged breakpoints.
+
+  Uniform SW averages over the directions: SW_p(C, X) = ( (1/L) sum_l W_p^p(theta_l) )^{1/p}.
+  Energy-based SW (EBSW; Nguyen and Ho, 2023) instead weights each direction by an importance weight proportional to
+  f(W_p^p(theta_l)) with f = exp, normalised over the L directions:
+      EBSW_p(C, X) = ( sum_l w_l W_p^p(theta_l) )^{1/p},   w_l = exp(W_p^p(theta_l)) / sum_l' exp(W_p^p(theta_l')).
+signature: 'def sliced_wasserstein(candidates, X, directions, p=2, method="uniform"):'
+docstring: 'candidates: float32 tensor (n_cand, k, d), one candidate coreset per row; X: float32 tensor (n, d); directions:
+  float32 tensor (L, d) of unit directions to use; p: the order; method: "uniform" or "ebsw". Return a float32 tensor (n_cand,)
+  of distances.'
+entry_point: sliced_wasserstein
+prelude: |
+  import numpy as np
+  import torch
+  import torch.nn.functional as F
+reference: "class SlicedWassersteinTorch:\n    \"\"\"\n    GPU-capable Sliced Wasserstein distance computations in the signature\n\
+  \    representation space, used by both greedy and weighted coreset\n    selection.\n\n    Two distinct use cases are supported,\
+  \ each with its own method:\n      - compute_batch : exact SW_p between several unweighted candidate\n                 \
+  \        coresets and the full dataset, evaluated in\n                         parallel (used by GreedyCoresetSelector).\n\
+  \      - compute        : SW_p between a continuously weighted measure\n                         (w on the simplex) and\
+  \ the full dataset, using\n                         a differentiable grid quantile approximation\n                     \
+  \    (used by WeightedCoresetSelector).\n\n    These two cases are mathematically different (empirical CDF of a\n    fixed-size\
+  \ unweighted sample vs. weighted CDF over the full dataset)\n    and are therefore not unified into a single formula, even\
+  \ though\n    both rely on sorting and quantile comparisons.\n\n    Args:\n        X      : np.array or torch.Tensor of\
+  \ shape (n, d), the full\n                 dataset of signature points\n        p      : order of the Wasserstein distance\
+  \ (default: 2)\n        device : \"cuda\" or \"cpu\" (default: cuda if available)\n\n    Example:\n        sw = SlicedWassersteinTorch(X,\
+  \ p=2)\n\n        # Greedy use case\n        distances = sw.compute_batch(candidates, L=50)\n\n        # Weighted use case\n\
+  \        loss = sw.compute(w, L=50)\n    \"\"\"\n\n    def __init__(self, X, p: int = 2, device: str = None):\n        if\
+  \ not torch.is_tensor(X):\n            X = torch.tensor(X, dtype=torch.float32)\n        self.device = device or (\"cuda\"\
+  \ if torch.cuda.is_available() else \"cpu\")\n        self.X = X.to(self.device)\n        self.n, self.d = self.X.shape\n\
+  \        self.p = p\n\n    # ------------------------------------------------------------------\n    # Shared private methods\n\
+  \    # ------------------------------------------------------------------\n\n    def _random_directions(self, L: int) ->\
+  \ torch.Tensor:\n        \"\"\"\n        Sample L random directions uniformly on the unit sphere S^{d-1}.\n\n        Args:\n\
+  \            L : number of directions\n        Returns:\n            torch.Tensor of shape (L, d)\n        \"\"\"\n    \
+  \    directions = torch.randn(L, self.d, device=self.device)\n        norms = directions.norm(dim=1, keepdim=True)\n   \
+  \     return directions / norms\n\n    def _random_path_directions(\n        self,\n        C: torch.Tensor,\n        L:\
+  \ int,\n        kappa: float = 10.0,\n    ) -> torch.Tensor:\n        \"\"\"\n        Sample L random-path projecting directions\
+  \ (RPDs) between\n        the coreset C and the full dataset X, following Nguyen et al.\n        (ICML 2024) \"Sliced Wasserstein\
+  \ with Random-Path Projecting\n        Directions\".\n\n        For each direction l:\n            1. Sample X_l ~ mu_X,\
+  \ C_l ~ mu_C\n            2. Compute random path Z_l = C_l - X_l\n            3. Normalize: mu_l = Z_l / ||Z_l||\n     \
+  \       4. Sample theta_l ~ PS(mu_l, kappa)\n\n        Args:\n            C     : torch.Tensor of shape (k, d), candidate\
+  \ coreset\n            L     : number of directions\n            kappa : concentration of Power Spherical around random\
+  \ path\n                    kappa -> 0 recovers uniform directions (standard SW)\n        Returns:\n            torch.Tensor\
+  \ of shape (L, d), unit projection directions\n        \"\"\"\n        k = C.shape[0]\n\n        # Step 1 — Sample random\
+  \ pairs (C_l, X_l)\n        idx_C = torch.randint(0, k, (L,), device=self.device)\n        idx_X = torch.randint(0, self.n,\
+  \ (L,), device=self.device)\n\n        Z = C[idx_C] - self.X[idx_X]  # (L, d) random paths\n\n        # Handle degenerate\
+  \ case Z = 0\n        norms = Z.norm(dim=1, keepdim=True)\n        zero_mask = (norms < 1e-8).squeeze()\n        if zero_mask.any():\n\
+  \            Z[zero_mask] = torch.randn(\n                int(zero_mask.sum()), self.d, device=self.device\n           \
+  \ )\n            norms[zero_mask] = Z[zero_mask].norm(dim=1, keepdim=True)\n\n        mu = F.normalize(Z, dim=1)  # (L,\
+  \ d) normalized random paths\n\n        # Step 2 — Sample from Power Spherical PS(mu_l, kappa)\n        # t ~ Beta(kappa,\
+  \ (d-1)/2) controls alignment with mu\n        alpha = torch.tensor(kappa, device=self.device)\n        beta  = torch.tensor((self.d\
+  \ - 1) / 2.0, device=self.device)\n        t = torch.distributions.Beta(alpha, beta).sample((L,)).unsqueeze(1)  # (L, 1)\n\
+  \n        # Random vectors orthogonal to each mu_l via Gram-Schmidt\n        z = torch.randn(L, self.d, device=self.device)\n\
+  \        z = z - (z * mu).sum(dim=1, keepdim=True) * mu\n        z = F.normalize(z, dim=1)  # (L, d) orthogonal unit vectors\n\
+  \n        # theta = t * mu + sqrt(1 - t^2) * z\n        directions = t * mu + torch.sqrt(1 - t ** 2) * z  # (L, d)\n   \
+  \     return F.normalize(directions, dim=1)\n\n    @staticmethod\n    def _wasserstein_1d_exact_batched(\n        u: torch.Tensor,\n\
+  \        v: torch.Tensor,\n        p: int,\n    ) -> torch.Tensor:\n        \"\"\"\n        Exact 1-D Wasserstein distance\
+  \ between two empirical measures of\n        possibly different sizes, via breakpoints in the quantile domain\n        (0,1).\
+  \ Supports arbitrary leading batch dimensions, as long as\n        they match between u and v.\n\n        Args:\n      \
+  \      u : torch.Tensor of shape (..., k), projected samples\n            v : torch.Tensor of shape (..., n), projected\
+  \ reference samples,\n                same leading batch dimensions as u\n            p : order of the Wasserstein distance\n\
+  \        Returns:\n            torch.Tensor of shape (...), batch of W_p^p values\n        \"\"\"\n        k = u.shape[-1]\n\
+  \        n = v.shape[-1]\n        device = u.device\n\n        u_sorted, _ = torch.sort(u, dim=-1)  # (..., k)\n       \
+  \ v_sorted, _ = torch.sort(v, dim=-1)  # (..., n)\n\n        # Rank positions (breakpoints), identical across the batch\n\
+  \        ranks_u = torch.arange(1, k + 1, device=device, dtype=torch.float32) / k\n        ranks_v = torch.arange(1, n +\
+  \ 1, device=device, dtype=torch.float32) / n\n\n        # Merge breakpoints: sorted union, batch-independent\n        tau\
+  \ = torch.cat([ranks_u, ranks_v])\n        tau, _ = torch.sort(tau)\n        tau = torch.cat([torch.zeros(1, device=device),\
+  \ tau])  # (k+n+1,)\n\n        # Indices into each sorted sequence at every breakpoint\n        idx_u = torch.searchsorted(ranks_u,\
+  \ tau[1:])\n        idx_v = torch.searchsorted(ranks_v, tau[1:])\n        idx_u = torch.clamp(idx_u, max=k - 1)  # (k+n,)\n\
+  \        idx_v = torch.clamp(idx_v, max=n - 1)\n\n        widths = tau[1:] - tau[:-1]  # (k+n,)\n\n        # Gather along\
+  \ the last dimension, broadcasting over batch dims\n        q_u = u_sorted[..., idx_u]  # (..., k+n)\n        q_v = v_sorted[...,\
+  \ idx_v]  # (..., k+n)\n\n        return torch.sum(torch.abs(q_u - q_v) ** p * widths, dim=-1)\n\n    def _weighted_quantiles(\n\
+  \        self,\n        sorted_proj: torch.Tensor,\n        sorted_w: torch.Tensor,\n        t: torch.Tensor,\n    ) ->\
+  \ torch.Tensor:\n        \"\"\"\n        Evaluate the weighted quantile function at points t, given\n        already-sorted\
+  \ projected values and their corresponding weights.\n\n        Args:\n            sorted_proj : torch.Tensor of shape (n,),\
+  \ sorted projections\n            sorted_w    : torch.Tensor of shape (n,), weights reordered\n                        \
+  \  to match sorted_proj\n            t           : torch.Tensor of shape (M,), quantile levels in (0,1)\n        Returns:\n\
+  \            torch.Tensor of shape (M,), weighted quantile values at t\n        \"\"\"\n        cum_w = torch.cumsum(sorted_w,\
+  \ dim=0)\n        idx = torch.searchsorted(cum_w, t)\n        idx = torch.clamp(idx, max=len(sorted_proj) - 1)\n       \
+  \ return sorted_proj[idx]\n\n    def _wasserstein_1d_grid_weighted(self, proj, w, M):\n        n = len(proj)\n        sorted_proj,\
+  \ sort_idx = torch.sort(proj)\n        sorted_w = w[sort_idx]\n\n        uniform_ranks = (torch.arange(n, device=self.device,\
+  \ dtype=torch.float32) + 0.5) / n\n        t = (torch.arange(M, device=self.device, dtype=torch.float32) + 0.5) / M\n\n\
+  \        cum_w = torch.cumsum(sorted_w, dim=0)           # (n,)\n        cum_w_prev = torch.cat([torch.zeros(1, device=self.device),\
+  \ cum_w[:-1]])  # (n,)\n\n        # Soft indicator via sigmoid - differentiable approximation of the hard indicator\n  \
+  \      # sharpness controls how close to hard indicator (higher = sharper)\n        sharpness = 1000.0\n        indicator\
+  \ = torch.sigmoid(sharpness * (cum_w.unsqueeze(1) - t.unsqueeze(0))) - \\\n                    torch.sigmoid(sharpness *\
+  \ (cum_w_prev.unsqueeze(1) - t.unsqueeze(0)))  # (n, M)\n\n        q_weighted = (sorted_proj.unsqueeze(1) * indicator).sum(dim=0)\
+  \  # (M,)\n\n        idx_uniform = torch.clamp(torch.searchsorted(uniform_ranks, t), max=n - 1)\n        q_uniform = sorted_proj[idx_uniform].detach()\
+  \   # reference — no grad needed\n\n        return torch.mean(torch.abs(q_weighted - q_uniform) ** self.p)\n\n    # ------------------------------------------------------------------\n\
+  \    # Public methods\n    # ------------------------------------------------------------------\n\n    def compute_batch(\n\
+  \        self,\n        candidates: torch.Tensor,\n        L: int = 50,\n        method: str = \"uniform\",\n        kappa:\
+  \ float = 10.0,\n    ) -> torch.Tensor:\n        \"\"\"\n        Compute SW distance between each candidate coreset and\
+  \ the full\n        dataset X, using one of four projection strategies.\n\n        Args:\n            candidates : torch.Tensor\
+  \ of shape (n_cand, k_cur, d)\n            L          : number of projection directions\n            method     : \"uniform\"\
+  \  — standard SW, fully batched GPU\n                        \"ebsw\"    — uniform directions + importance\n           \
+  \                         weighting, fully batched GPU\n                        \"rpsw\"    — random-path directions + uniform\n\
+  \                                    average, loop over candidates\n                        \"iwrpsw\"  — random-path directions\
+  \ + importance\n                                    weighting, loop over candidates\n            kappa      : concentration\
+  \ of Power Spherical distribution\n                        (used by rpsw and iwrpsw only)\n        Returns:\n          \
+  \  torch.Tensor of shape (n_cand,), SW distance per candidate\n        \"\"\"\n        candidates = candidates.to(self.device)\n\
+  \        n_cand, k_cur, d = candidates.shape\n\n        # ------------------------------------------------------------------\n\
+  \        # 1. Uniform SW — fully batched\n        # ------------------------------------------------------------------\n\
+  \        if method == \"uniform\":\n            directions = self._random_directions(L)      # (L, d)\n\n            proj_C\
+  \ = torch.einsum('cid,ld->cli', candidates, directions)    # (n_cand, L, k_cur)\n            proj_X = (self.X @ directions.T).T\
+  \           # (L, n)\n\n            sw_per_dir = self._wasserstein_1d_exact_batched(\n                proj_C, proj_X, p=self.p\n\
+  \            )  # (n_cand, L)\n\n            return sw_per_dir.mean(dim=1) ** (1.0 / self.p)\n\n        # ------------------------------------------------------------------\n\
+  \        # 2. EBSW — uniform directions + importance weighting, fully batched\n        #    Directions are independent of\
+  \ the candidate — same batching\n        #    strategy as uniform.\n        #    (Nguyen & Ho, NeurIPS 2023)\n        #\
+  \ ------------------------------------------------------------------\n        elif method == \"ebsw\":\n            directions\
+  \ = self._random_directions(L)      # (L, d)\n\n            proj_C = torch.einsum('cid,ld->cli', candidates, directions)\
+  \        # (n_cand, L, k_cur)\n            proj_X = (self.X @ directions.T).T           # (L, n)\n\n            w1d = self._wasserstein_1d_exact_batched(\n\
+  \                proj_C, proj_X, p=self.p\n            )  # (n_cand, L)\n\n            # Importance weights f(W_p^p) per\
+  \ candidate, normalized over L\n            weights = torch.exp(w1d)                     # (n_cand, L)\n            weights_norm\
+  \ = weights / weights.sum(dim=1, keepdim=True)\n\n            return (w1d * weights_norm).sum(dim=1) ** (1.0 / self.p)\n\
+  \n        # ------------------------------------------------------------------\n        # 3. RPSW — random-path directions\
+  \ + uniform average\n        #    Directions depend on the candidate — cannot batch over n_cand.\n        #    (Nguyen et\
+  \ al., ICML 2024, Algorithm 1)\n        # ------------------------------------------------------------------\n        elif\
+  \ method == \"rpsw\":\n            distances = torch.zeros(n_cand, device=self.device)\n\n            for i in range(n_cand):\n\
+  \                C_i = candidates[i]                      # (k_cur, d)\n                directions = self._random_path_directions(C_i,\
+  \ L, kappa)\n                # (L, d)\n\n                proj_C = C_i @ directions.T              # (k_cur, L)\n       \
+  \         proj_X = (self.X @ directions.T).T       # (L, n)\n\n                w1d = self._wasserstein_1d_exact_batched(\n\
+  \                    proj_C.T.unsqueeze(0),               # (1, L, k_cur)\n                    proj_X.unsqueeze(0),    \
+  \             # (1, L, n)\n                    p=self.p\n                ).squeeze(0)                             # (L,)\n\
+  \n                distances[i] = w1d.mean() ** (1.0 / self.p)\n\n            return distances\n\n        # ------------------------------------------------------------------\n\
+  \        # 4. IWRPSW — random-path directions + importance weighting\n        #    Directions depend on the candidate —\
+  \ cannot batch over n_cand.\n        #    (Nguyen et al., ICML 2024, Algorithm 2)\n        # ------------------------------------------------------------------\n\
+  \        elif method == \"iwrpsw\":\n            distances = torch.zeros(n_cand, device=self.device)\n\n            for\
+  \ i in range(n_cand):\n                C_i = candidates[i]                      # (k_cur, d)\n                directions\
+  \ = self._random_path_directions(C_i, L, kappa)\n                # (L, d)\n\n                proj_C = C_i @ directions.T\
+  \              # (k_cur, L)\n                proj_X = (self.X @ directions.T).T       # (L, n)\n\n                w1d =\
+  \ self._wasserstein_1d_exact_batched(\n                    proj_C.T.unsqueeze(0),               # (1, L, k_cur)\n      \
+  \              proj_X.unsqueeze(0),                 # (1, L, n)\n                    p=self.p\n                ).squeeze(0)\
+  \                             # (L,)\n\n                weights = torch.exp(w1d)\n                weights_norm = weights\
+  \ / weights.sum()\n                distances[i] = (w1d * weights_norm).sum() ** (1.0 / self.p)\n\n            return distances\n\
+  \n        else:\n            raise ValueError(\n                f\"Unknown method '{method}'. \"\n                f\"Choose\
+  \ from: 'uniform', 'ebsw', 'rpsw', 'iwrpsw'.\"\n            )\n\n\n    def compute(\n        self,\n        w: torch.Tensor,\n\
+  \        L: int = 50,\n        M: int = None,\n    ) -> torch.Tensor:\n        \"\"\"\n        Compute SW_p^p(w-weighted\
+  \ measure, uniform measure on X),\n        differentiable with respect to w. Used as the optimization loss\n        in WeightedCoresetSelector.\n\
+  \n        Args:\n            w : torch.Tensor of shape (n,), weights on the simplex\n            L : number of random projection\
+  \ directions\n            M : number of grid points for the quantile approximation\n                (default: n)\n     \
+  \   Returns:\n            torch.Tensor scalar, SW_p^p (not raised to 1/p; used directly\n            as the optimization\
+  \ loss)\n        \"\"\"\n        if M is None:\n            M = 200\n\n        w = w.to(self.device)\n        directions\
+  \ = self._random_directions(L)\n        proj_X = self.X @ directions.T  # (n, L)\n\n        losses = []\n        for l in\
+  \ range(L):\n            losses.append(self._wasserstein_1d_grid_weighted(proj_X[:, l], w, M))\n        \n        return\
+  \ torch.stack(losses).mean()\n\n\n# Wrapper (ours): the directions are given instead of drawn, so the test is deterministic.\n\
+  def sliced_wasserstein(candidates, X, directions, p=2, method=\"uniform\"):\n    sw = SlicedWassersteinTorch(X, p=p, device=\"\
+  cpu\")\n    sw._random_directions = lambda L: directions\n    return sw.compute_batch(candidates, L=directions.shape[0],\
+  \ method=method)\n"
+make_inputs: |
+  def make_inputs(rng):
+      d, n, k, nc, L = int(rng.integers(2, 5)), int(rng.integers(5, 20)), int(rng.integers(1, 6)), int(rng.integers(1, 4)), int(rng.integers(1, 6))
+      f = lambda a: torch.tensor(a, dtype=torch.float32)
+      th = rng.normal(size=(L, d)); th /= np.linalg.norm(th, axis=1, keepdims=True)
+      X = rng.normal(size=(n, d))
+      C = X[rng.integers(0, n, size=(nc, k))] + 0.3 * rng.normal(size=(nc, k, d))
+      return {"args": [f(C), f(X), f(th)], "kwargs": {"p": int(rng.choice([1, 2])), "method": str(rng.choice(["uniform", "ebsw"]))}}
+n_cases: 10
+rtol: 2.0e-05
+atol: 1.0e-06

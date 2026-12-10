@@ -30,7 +30,7 @@ from vllm_server import URL, start_vllm  # noqa: E402
 
 
 def build_items(split: str, seed: int, path: Path) -> int:
-    folder = "eval_specs" if split == "eval" else "specs"
+    folder = {"eval": "eval_specs", "test": "test_specs", "train": "specs"}[split]
     specs = sorted(p for p in glob.glob(str(PROJECT / "data" / folder / "*.yaml")) if "example-" not in p)
     path.write_text("\n".join(json.dumps(build(yaml.safe_load(Path(p).read_text()), seed=seed)) for p in specs))
     return len(specs)
@@ -40,7 +40,7 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--model", default="thinkingmachines/Inkling-2-Mini")
     ap.add_argument("--seed", type=int, default=0)
-    ap.add_argument("--split", choices=["eval", "train"], default="eval")
+    ap.add_argument("--split", choices=["eval", "test", "train"], default="eval")
     ap.add_argument("--max-tokens", type=int, default=8192)
     ap.add_argument("--limit", type=int, default=0)
     ap.add_argument("--served-name", default="model")

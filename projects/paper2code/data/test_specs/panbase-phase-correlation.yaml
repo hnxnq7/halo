@@ -1,0 +1,109 @@
+id: panbase-phase-correlation
+paper:
+  title: 'Change the Base, Change the Game: Rethinking Pan-sharpening (PanBase, 2026)'
+  arxiv_id: '2611.32002'
+  url: https://arxiv.org/abs/2611.32002
+  license: Apache-2.0 (code)
+  field: remote sensing
+  released: 2026-11
+  code_first_commit: '2026-11-24'
+repo:
+  url: https://github.com/KAIST-VICLab/PanBase
+  commit: 4fe38acf26b90c47efb9cac171ed480096c7f376
+  path: src/panbase/align.py
+  symbol: synth_intensity, _phase_correlation
+excerpt: |-
+  For the MS-geometry base we estimate one translation tau per image, aligning the low-passed PAN P_LP to the MS
+  structure: P_LP(x + tau) ~ I(x). The target I = sum_b w_b L_b + c is the synthetic intensity: the least-squares fit of
+  P_LP on the interpolated MS bands L_b and a constant, per image.
+
+  We estimate tau by Hann-windowed phase correlation over nu < 1.5, where nu = 2 r ||f||_2 (r the resolution ratio, f in
+  cycles per pixel), with the translation magnitude bounded by min(32, min(H, W) / 4) pixels per axis. Both images are made
+  zero-mean and multiplied by the separable (symmetric) Hann window; their cross-power spectrum R = F(a) conj(F(b)) is
+  whitened, R / |R|, and zeroed at the frequencies with nu >= nu_max. The correlation c(tau) = sum_x a(x + tau) b(x) is
+  the real part of the inverse DFT of R; its peak over the integer shifts within the bound gives the integer translation,
+  and a separable parabolic fit through the peak and its two neighbours along each axis (circularly) gives the sub-pixel
+  part, clamped to [-0.5, 0.5] (zero when the parabola is flat).
+signature: 'def coarse_shift(L, PL, ratio=4.0, max_shift=None, nu_max=1.5):'
+docstring: 'L: float64 tensor (N, C, H, W), the interpolated MS; PL: float64 tensor (N, 1, H, W), the low-passed PAN. max_shift
+  defaults to min(32, min(H, W) // 4). Return tau, a tensor (N, 2) in pixels ordered (y, x), with PL(x + tau) ~ I(x). Solve
+  the per-image least squares on centred data in float64 with a ridge of 1e-8 times the mean diagonal of X^T X plus 1e-12
+  times the batch''s largest such mean; whiten as R / max(|R|, 1e-12 max|R|).'
+entry_point: coarse_shift
+prelude: |
+  import numpy as np
+  import torch
+  import torch.nn.functional as F
+reference: |
+  def synth_intensity(L: torch.Tensor, PL: torch.Tensor):
+      """(N, 1, H, W) least-squares fit of PL on [L_1 .. L_C, 1] per sample (centred, solved in float64)."""
+      N, C, H, W = L.shape
+      X = L.flatten(2).transpose(1, 2).double()                                          # (N, HW, C)
+      y = PL.flatten(2).transpose(1, 2).double()                                         # (N, HW, 1)
+      w = torch.ones_like(y)
+      sw = w.sum(1, keepdim=True).clamp_min(1e-12)
+      mx, my = (w * X).sum(1, keepdim=True) / sw, (w * y).sum(1, keepdim=True) / sw
+      Xc, yc = (X - mx) * w, (y - my) * w
+      XtX = Xc.transpose(1, 2) @ Xc
+      dg = XtX.diagonal(dim1=1, dim2=2).mean(-1)
+      reg = (1e-8 * dg + 1e-12 * float(dg.max().clamp_min(1e-30)))[:, None, None] * torch.eye(C, device=L.device,
+                                                                                              dtype=X.dtype)
+      a = torch.linalg.solve(XtX + reg, Xc.transpose(1, 2) @ yc)                         # (N, C, 1)
+      inten = (X @ a + (my - mx @ a)).transpose(1, 2).reshape(N, 1, H, W)
+      return inten.to(L.dtype)
+
+
+  def _phase_correlation(a: torch.Tensor, b: torch.Tensor, max_shift: float, nu_max: float, r: float) -> torch.Tensor:
+      """tau (N, 2) with a(x + tau) ~ b(x): whitened, band-limited cross-power peak + separable parabolic refinement."""
+      N, _, H, W = a.shape
+      wy = torch.hann_window(H, periodic=False, device=a.device, dtype=a.dtype)
+      wx = torch.hann_window(W, periodic=False, device=a.device, dtype=a.dtype)
+      win = wy[:, None] * wx[None, :]
+      za = (a - a.mean((-2, -1), keepdim=True)) * win
+      zb = (b - b.mean((-2, -1), keepdim=True)) * win
+      Rx = torch.fft.fft2(za) * torch.fft.fft2(zb).conj()
+      Rx = Rx / Rx.abs().clamp_min(1e-12 * Rx.abs().amax((-2, -1), keepdim=True))
+      fy = torch.fft.fftfreq(H, device=a.device, dtype=a.dtype)[:, None]
+      fx = torch.fft.fftfreq(W, device=a.device, dtype=a.dtype)[None, :]
+      Rx = Rx * (2 * r * torch.sqrt(fy ** 2 + fx ** 2) < nu_max).to(a.dtype)
+      c = torch.fft.ifft2(Rx).real[:, 0]                                                 # c(tau) = sum_x a(x + tau) b(x)
+      ys = torch.fft.fftfreq(H, 1.0 / H, device=a.device, dtype=a.dtype)
+      xs = torch.fft.fftfreq(W, 1.0 / W, device=a.device, dtype=a.dtype)
+      far = (ys.abs()[:, None] > max_shift) | (xs.abs()[None, :] > max_shift)
+      idx = c.masked_fill(far[None], -1e30).flatten(1).argmax(1)
+      iy, ix = idx // W, idx % W
+
+      def parabola(cm1, c0, cp1):
+          den = cm1 - 2 * c0 + cp1
+          return torch.where(den.abs() > 1e-12, 0.5 * (cm1 - cp1) / den, torch.zeros_like(den)).clamp(-0.5, 0.5)
+
+      n = torch.arange(N, device=a.device)
+      c0 = c[n, iy, ix]
+      dy = parabola(c[n, (iy - 1) % H, ix], c0, c[n, (iy + 1) % H, ix])
+      dx = parabola(c[n, iy, (ix - 1) % W], c0, c[n, iy, (ix + 1) % W])
+      return torch.stack([ys[iy] + dy, xs[ix] + dx], -1)
+
+
+  # Wrapper (ours): the integer-plus-parabola estimate that estimate_shift() refines, against the synthetic intensity.
+  def coarse_shift(L, PL, ratio=4.0, max_shift=None, nu_max=1.5):
+      H, W = PL.shape[-2:]
+      if max_shift is None:
+          max_shift = float(min(32, min(H, W) // 4))
+      return _phase_correlation(PL, synth_intensity(L, PL), float(max_shift), nu_max, float(ratio))
+make_inputs: |
+  def make_inputs(rng):
+      N, C, H, W = int(rng.integers(1, 3)), int(rng.integers(2, 5)), int(rng.integers(24, 40)), int(rng.integers(24, 40))
+      yy, xx = np.meshgrid(np.arange(H), np.arange(W), indexing="ij")
+      Ls, Ps = [], []
+      for _ in range(N):
+          ty, tx = rng.uniform(-4, 4, size=2)
+          g = rng.integers(1, 4, size=(3, 2)); ph = rng.uniform(0, 6, 3)
+          f = lambda dy, dx: sum(np.sin(2 * np.pi * (a * (yy + dy) / H + b * (xx + dx) / W) + p) for (a, b), p in zip(g, ph))
+          img = f(0.0, 0.0)
+          Ls.append(np.stack([img * rng.uniform(0.5, 1.5) + rng.normal(0, 0.05, (H, W)) for _ in range(C)]))
+          Ps.append(f(ty, tx)[None] + rng.normal(0, 0.05, (1, H, W)))
+      t = lambda a: torch.tensor(np.array(a), dtype=torch.float64)
+      return {"args": [t(Ls), t(Ps)], "kwargs": {"ratio": float(rng.choice([2.0, 4.0]))}}
+n_cases: 8
+rtol: 1.0e-07
+atol: 1.0e-08

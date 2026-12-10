@@ -1,0 +1,88 @@
+id: stockwell-acceptance
+paper:
+  title: Resource-Efficient Quantum Implementation of the Stockwell Transform (2026)
+  arxiv_id: '2612.00320'
+  url: https://arxiv.org/abs/2612.00320
+  license: MIT (code)
+  field: signal processing
+  released: 2026-11
+  code_first_commit: '2026-11-30'
+repo:
+  url: https://github.com/Segev-Zaken/quantum-stockwell-transform
+  commit: b150cef04a089436ed758b2f2422f3e9997d0f42
+  path: code/qst/theory.py
+  symbol: acceptance, p_succ
+excerpt: |-
+  Notation. For a length-N signal h, x~ denotes the representative of x modulo N in (-N/2, N/2] and omega = e^{2 pi i / N}.
+  The spectrum of the signal is its unitary discrete Fourier transform,
+      H[m] = (1/sqrt(N)) sum_j h[j] omega^{-m j}.
+  The discrete S-transform at time index j and frequency index n is
+      S[j, n] = (1/sqrt(N)) sum_{m=0}^{N-1} H[m + n] G(m, n) omega^{m j},
+  where indices are taken modulo N, and the window is
+      G(m, n) = exp(-2 pi^2 m~^2 / n~^2)   if n is not 0 (mod N),
+      G(m, n) = delta_{m,0}                 if n = 0 (mod N).
+  The frequency slice S[:, n] is thus the unitary inverse discrete Fourier transform of the spectrum shifted by n,
+  multiplied by a Gaussian in the frequency offset m from the centre frequency n.
+
+  Success probability. The circuit succeeds with probability
+      P_succ = (1/N) sum_{n, j} |S[j, n]|^2 = (1/N) sum_{n, m} |H[m + n]|^2 G(m, n)^2
+  for a signal normalised so that sum_j |h[j]|^2 = 1. Using k = m + n, define the acceptance function
+      W(k) = sum_{n=0}^{N-1} G(k - n, n)^2,
+  which depends only on the window. Substituting gives
+      P_succ = (1/N) sum_{k=0}^{N-1} |H[k]|^2 W(k).
+signature: 'def acceptance_and_success(h):'
+docstring: 'h: 1-D real numpy array of length N (not necessarily normalised; normalise it first). Return (W, p): W is the
+  float64 array of W(k) for k = 0..N-1 and p is P_succ as a float.'
+entry_point: acceptance_and_success
+prelude: |
+  import math
+  import numpy as np
+reference: |
+  def centered(idx: np.ndarray, N: int) -> np.ndarray:
+      """Signed representative of ``idx`` modulo ``N``."""
+      idx = np.asarray(idx) % N
+      return np.where(idx > N // 2, idx - N, idx)
+
+
+  def exact_window(N: int) -> np.ndarray:
+      """G[n, m] = exp(-2 pi^2 m~^2 / nu_n^2), with G[0, m] = delta_{m,0}."""
+      m = centered(np.arange(N), N).astype(float)
+      nu = np.abs(centered(np.arange(N), N)).astype(float)
+      G = np.zeros((N, N))
+      for n in range(N):
+          if n == 0:
+              G[0, 0] = 1.0
+          else:
+              G[n] = np.exp(-2.0 * np.pi ** 2 * (m ** 2) / (nu[n] ** 2))
+      return G
+
+
+  def spectrum(h: np.ndarray) -> np.ndarray:
+      """H[n] = N^{-1/2} sum_k h[k] exp(-2 pi i n k / N)."""
+      h = np.asarray(h, dtype=complex)
+      return np.fft.fft(h, norm="ortho")
+
+
+  def acceptance(N):
+      """W(k) = sum_n G(k-n, n)^2, k = 0..N-1 (exact, O(N^2))."""
+      G2 = exact_window(N) ** 2                      # G2[n, m] = G(m, n)^2
+      n = np.arange(N)
+      return np.array([G2[n, (k - n) % N].sum() for k in range(N)])
+
+
+  def p_succ(h):
+      """P_succ = (1/N) sum_k |H[k]|^2 W(k)."""
+      H = spectrum(np.asarray(h) / np.linalg.norm(h))
+      return float((np.abs(H) ** 2 * acceptance(H.size)).sum() / H.size)
+
+
+  # Wrapper (ours).
+  def acceptance_and_success(h):
+      return acceptance(len(h)), p_succ(h)
+make_inputs: |
+  def make_inputs(rng):
+      N = int(rng.choice([2, 3, 4, 6, 8, 11, 16]))
+      return {"args": [rng.normal(size=N)], "kwargs": {}}
+n_cases: 8
+rtol: 1.0e-07
+atol: 1.0e-12

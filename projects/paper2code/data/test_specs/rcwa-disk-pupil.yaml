@@ -1,0 +1,95 @@
+id: rcwa-disk-pupil
+paper:
+  title: 'SPECTRA-RCWA: A Spectral Propagation Engine for Coupled-Wave Theory with Recursive Admittance (2026)'
+  arxiv_id: '2611.30305'
+  url: https://arxiv.org/abs/2611.30305
+  license: MIT (code)
+  field: computational optics
+  released: 2026-11
+  code_first_commit: '2026-11-23'
+repo:
+  url: https://github.com/hyoseokp/spectra-rcwa
+  commit: 3f5bf345f5726ce2e7c45cb49b48533ac6163933
+  path: src/spectra_rcwa/pupil.py, src/spectra_rcwa/forward.py
+  symbol: shifted_disk_pupil, Ray
+excerpt: |-
+  Pupil sampling. An image-sensor pixel is illuminated incoherently through a lens of numerical aperture NA, in a
+  reference medium of index n_ref, with its chief ray at polar angle theta_c and azimuth phi_c. In direction-sine
+  coordinates (s_x, s_y) = sin(theta) (cos(phi), sin(phi)), the pupil is a disk of radius NA / n_ref centred at the chief
+  ray's sines, sin(theta_c) (cos(phi_c), sin(phi_c)).
+
+  We sample the disk with a product rule: a Gauss-Legendre rule of the given radial order in r^2 over [0, 1] (so a node t
+  maps to the radius (NA / n_ref) sqrt(t), and each node carries the disk area pi (NA / n_ref)^2 times its weight on
+  [0, 1]), times azimuth_count equally spaced azimuths around the disk centre starting at pi / 4. Each sample point gives
+  a ray with polar angle theta = arcsin(|s|) and azimuth phi = atan2(s_y, s_x); a sample with |s| >= 1 would be
+  evanescent and is an error. Because the samples are uniform in direction sines, each ray's intensity weight is its
+  area element divided by cos(theta). Finally the weights are rescaled so that they sum to cos^4(theta_c), the
+  relative illumination at the chief-ray angle.
+signature: 'def disk_pupil(numerical_aperture=0.30, chief_ray_angle_deg=0.0, chief_ray_azimuth_deg=0.0, radial_order=2, azimuth_count=8,
+  reference_index=1.0):'
+docstring: Return a float64 array (radial_order * azimuth_count, 3) of rays (theta, phi, weight) in radians, ordered by radial
+  node (increasing radius), then by azimuth index k = 0, 1, ...
+entry_point: disk_pupil
+prelude: |
+  import math
+  import numpy as np
+reference: |
+  from dataclasses import dataclass
+
+
+  # Ray is copied from forward.py at the same commit.
+  @dataclass(frozen=True)
+  class Ray:
+      """One incoherent pupil direction in a reference medium of index ``reference_index`` (refracted into the
+      superstrate per wavelength), with its intensity weight."""
+
+      theta_rad: float
+      phi_rad: float
+      weight: float
+      reference_index: float = 1.0
+
+      def __post_init__(self):
+          if not 0 <= self.theta_rad < math.pi / 2:
+              raise ValueError("Ray.theta_rad is the polar angle in radians, 0 <= theta < pi / 2; the direction around z goes in phi_rad")
+
+
+  def shifted_disk_pupil(numerical_aperture: float = 0.30, chief_ray_angle_deg: float = 0.0,
+                         chief_ray_azimuth_deg: float = 0.0, radial_order: int = 2, azimuth_count: int = 8,
+                         reference_index: float = 1.0) -> tuple[Ray, ...]:
+      nodes, weights = np.polynomial.legendre.leggauss(radial_order)
+      nodes, weights = 0.5 * (nodes + 1.0), 0.5 * weights
+      radius_max = numerical_aperture / reference_index
+      chief_sine = math.sin(math.radians(chief_ray_angle_deg))
+      chief_phi = math.radians(chief_ray_azimuth_deg)
+      cx, cy = chief_sine * math.cos(chief_phi), chief_sine * math.sin(chief_phi)
+      raw = []
+      for node, weight in zip(nodes, weights):
+          radius = radius_max * math.sqrt(float(node))
+          area = math.pi * radius_max ** 2 * float(weight) / azimuth_count
+          for k in range(azimuth_count):
+              phi_p = math.pi / 4.0 + 2.0 * math.pi * k / azimuth_count
+              sx, sy = cx + radius * math.cos(phi_p), cy + radius * math.sin(phi_p)
+              st = math.hypot(sx, sy)
+              if st >= 1.0:
+                  raise ValueError("shifted pupil contains an evanescent direction")
+              theta = math.asin(st)
+              raw.append((theta, math.atan2(sy, sx), area / math.cos(theta)))
+      target = math.cos(math.radians(chief_ray_angle_deg)) ** 4
+      total = sum(w for _, _, w in raw)
+      return tuple(Ray(theta, phi, w * target / total, reference_index) for theta, phi, w in raw)
+
+
+  # Wrapper (ours): the rays as an array of (theta, phi, weight) rows.
+  def disk_pupil(numerical_aperture=0.30, chief_ray_angle_deg=0.0, chief_ray_azimuth_deg=0.0, radial_order=2,
+                 azimuth_count=8, reference_index=1.0):
+      rays = shifted_disk_pupil(numerical_aperture, chief_ray_angle_deg, chief_ray_azimuth_deg, radial_order,
+                                azimuth_count, reference_index)
+      return np.array([[r.theta_rad, r.phi_rad, r.weight] for r in rays])
+make_inputs: |
+  def make_inputs(rng):
+      return {"args": [], "kwargs": {"numerical_aperture": float(rng.uniform(0.1, 0.5)), "chief_ray_angle_deg": float(rng.uniform(0, 30)),
+              "chief_ray_azimuth_deg": float(rng.uniform(-180, 180)), "radial_order": int(rng.integers(1, 5)),
+              "azimuth_count": int(rng.integers(1, 10)), "reference_index": float(rng.choice([1.0, 1.0, 1.5]))}}
+n_cases: 8
+rtol: 1.0e-10
+atol: 1.0e-12

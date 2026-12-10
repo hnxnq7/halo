@@ -1,0 +1,82 @@
+id: panbase-mtf-kernel
+paper:
+  title: 'Change the Base, Change the Game: Rethinking Pan-sharpening (PanBase, 2026)'
+  arxiv_id: '2611.32002'
+  url: https://arxiv.org/abs/2611.32002
+  license: Apache-2.0 (code)
+  field: remote sensing
+  released: 2026-11
+  code_first_commit: '2026-11-24'
+repo:
+  url: https://github.com/KAIST-VICLab/PanBase
+  commit: 4fe38acf26b90c47efb9cac171ed480096c7f376
+  path: src/panbase/mtf.py
+  symbol: mtf_kernel
+excerpt: |
+  Sensor model. For every MS band b we construct an N x N MTF-matched kernel h_b (N = 41) from a Gaussian frequency
+  response with gain G_b at the MS Nyquist frequency, using a Kaiser window (beta = 0.5).
+
+  Construction. On the centred integer frequency grid k = -(N-1)/2, ..., (N-1)/2 along both axes, the desired response
+  is the Gaussian exp(-|k|^2 / (2 alpha^2)), with alpha chosen so that the response equals G_b at radius
+  |k| = (N - 1) / (2 r), the MS Nyquist frequency for the resolution ratio r. Entries smaller than machine epsilon times
+  the peak are set to zero; the response is normalised to unit sum and then to unit peak. The spatial filter is the real
+  part of the inverse 2-D DFT of this centred response (zero frequency moved to the array origin before the inverse
+  transform and back to the centre after it), rotated by 180 degrees. Finally it is multiplied by a circularly symmetric
+  window: the 1-D Kaiser window of length N and beta = 0.5, sampled on normalised coordinates t in [-1, 1], is evaluated
+  at the radius rho = sqrt(t1^2 + t2^2) by linear interpolation, and set to zero where rho > 1.
+signature: 'def mtf_kernel(gnyq, ratio=4, size=41):'
+docstring: 'gnyq: the Nyquist gain G_b, in (0, 1); ratio: the resolution ratio r; size: the odd kernel size N. Return the
+  (size, size) float64 numpy kernel.'
+entry_point: mtf_kernel
+prelude: |
+  import numpy as np
+reference: |
+  def _gaussian_response(n: int, alpha: float) -> np.ndarray:
+      """Centred n x n Gaussian of standard deviation `alpha` (grid units), unit sum, tiny values zeroed."""
+      half = (n - 1.0) / 2.0
+      k = np.arange(-half, half + 1.0)
+      g = np.exp(-(k[None, :] * k[None, :] + k[:, None] * k[:, None]) / (2.0 * alpha * alpha))
+      g[g < np.finfo(g.dtype).eps * g.max()] = 0.0
+      s = g.sum()
+      if s != 0:
+          g = g / s
+      return g
+
+
+  def _frequency_sampling(hd: np.ndarray) -> np.ndarray:
+      """Spatial FIR filter whose DFT samples equal the centred desired response `hd` (odd size)."""
+      h = np.fft.fftshift(np.fft.ifft2(np.fft.ifftshift(hd)))
+      return np.real(h[::-1, ::-1])
+
+
+  def _radial_window(w1: np.ndarray) -> np.ndarray:
+      """Circularly symmetric 2-D window from a symmetric 1-D window (linear interpolation in the radius)."""
+      n = w1.shape[0]
+      t = np.arange(-(n - 1) / 2, (n - 1) / 2 + 1) * 2 / (n - 1)
+      t1, t2 = np.meshgrid(t, t)
+      rho = np.sqrt(t1 ** 2 + t2 ** 2)
+      outside = (rho < t[0]) | (rho > t[-1])
+      rho[outside] = 0.0
+      w = np.interp(rho.ravel(), t, w1).reshape(rho.shape)
+      w[outside] = 0.0
+      return w
+
+
+  def mtf_kernel(gnyq: float, ratio: int = 4, size: int = 41) -> np.ndarray:
+      """(size, size) float64 MTF-matched low-pass kernel of one band (see the module docstring)."""
+      if not 0.0 < float(gnyq) < 1.0:
+          raise ValueError(f"gnyq must lie in (0, 1), got {gnyq}")
+      if size % 2 != 1:
+          raise ValueError("the kernel size must be odd")
+      fcut = 1.0 / float(ratio)
+      alpha = np.sqrt(((size - 1) * (fcut / 2)) ** 2 / (-2 * np.log(float(gnyq))))
+      g = _gaussian_response(size, alpha)
+      hd = g / np.max(g)
+      return _frequency_sampling(hd) * _radial_window(np.kaiser(size, 0.5))
+make_inputs: |
+  def make_inputs(rng):
+      return {"args": [float(rng.uniform(0.15, 0.45))],
+              "kwargs": {"ratio": int(rng.choice([2, 4])), "size": int(rng.choice([21, 31, 41]))}}
+n_cases: 8
+rtol: 1.0e-06
+atol: 1.0e-10

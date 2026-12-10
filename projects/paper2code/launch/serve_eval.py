@@ -21,7 +21,7 @@ image = (
     modal.Image.from_registry(VLLM_IMAGE)
     .entrypoint([])
     # Halo's sitecustomize shadows Modal's, so Modal's client must live in the image (human-docs/modal.md).
-    .run_commands(f"python3 -m pip install --no-cache-dir 'modal=={modal.__version__}' pyyaml einops datasets")
+    .run_commands(f"python3 -m pip install --no-cache-dir 'modal=={modal.__version__}' pyyaml einops datasets scipy")
     .env({"VLLM_SERVER_DEV_MODE": "0", "HF_HOME": "/mnt/halo/hf"})
     .add_local_dir(PROJECT, "/root/paper2code", ignore=["**/__pycache__", "**/.pytest_cache"])
 )
