@@ -132,6 +132,25 @@
       "mean_passed": 15.16,
       "mean_test_frac": 0.816,
       "note": "sft-rft3's data and settings with 3 epochs instead of 2; lower than both sft-rft2 and sft-rft3, so the extra epoch overfits"
+    },
+    "sft-mix1": {
+      "passed": [
+        17,
+        15,
+        15,
+        18,
+        17,
+        16,
+        17,
+        19,
+        16,
+        15,
+        20,
+        15
+      ],
+      "mean_passed": 16.66,
+      "mean_test_frac": 0.875,
+      "note": "sft-rft2's 378 Implement rows plus Eric's 132 Explain rows (explain-harder-sft.jsonl, sha256 9ab6e0fe...) included twice (about 26% of trained tokens), 2 epochs, lr 5e-5, LoRA r 32; seeds 0-11. Vs base: +1.08 items per seed, 95% interval -0.33 to +2.75; vs sft-rft2: +0.41, 95% interval -0.67 to +1.75; answers that never leave the reasoning channel drop from 22 to 9 of 240"
     }
   },
   "regression_check": {
@@ -149,5 +168,6 @@
       "gsm8k_correct": 190
     }
   },
-  "note_on_selection": "These 20 items were used to choose among the runs above, so they serve as a development set; the reported test number comes from a separate set frozen before scoring."
+  "note_on_selection": "These 20 items were used to choose among the runs above, so they serve as a development set; the reported test number comes from a separate set frozen before scoring.",
+  "final_model_choice": "sft-mix1, chosen on the dev set (data/eval_specs) on 2026-12-10 before any model was scored on the frozen test split (data/test_specs, commit 534814a)"
 }
