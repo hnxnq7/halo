@@ -1,0 +1,523 @@
+id: climate-indices-thornthwaite-pet
+paper:
+  title: An approach toward a rational classification of climate (Thornthwaite, 1948); day length from FAO-56 (Allen et
+    al., 1998) eqs. 24, 25, 34
+  arxiv_id: ''
+  url: https://www.jstor.org/stable/210739
+  license: BSD-3-Clause (code)
+  field: geoscience
+repo:
+  url: https://github.com/monocongo/climate_indices
+  commit: 50c677f9d57ac2e1c0cac9412ea6b9dcd5c73351
+  path: src/climate_indices/drought/eto.py
+  symbol: eto_thornthwaite, _monthly_mean_daylight_hours and helpers; src/climate_indices/utils.py reshape_to_2d
+excerpt: |
+  Thornthwaite's method estimates monthly potential evapotranspiration (PET, mm/month) from mean monthly air
+  temperature T (deg C) and latitude. The series starts in January of data_start_year; a final partial year is padded
+  with missing values for the climatology and the output is cut back to the input length. Temperatures below 0 count
+  as 0. From the 12 climatological monthly means Tbar_m (each month averaged over the years of record, ignoring
+  missing values) form the heat index I = sum_m (Tbar_m / 5)^1.514 and the exponent
+    a = 6.75e-7 I^3 - 7.71e-5 I^2 + 1.792e-2 I + 0.49239.
+  Then for each month, PET = 16 (L / 12) (N / 30) (10 T / I)^a, where N is the number of days in that month (29 for
+  February in leap years) and L is the mean day length (hours) of that month at the site: average over every day of
+  the month of 24/pi * omega_s, with omega_s = arccos(clip(-tan(phi) tan(delta), -1, 1)), phi the latitude in radians
+  and solar declination delta = 0.409 sin(2 pi J / 365 - 1.39), J the day of year counted from 1 on January 1 (running
+  to 366 in leap years). If every temperature is at or below 0, I = 0 and the PET is undefined (NaN).
+signature: 'def eto_thornthwaite(monthly_temps_celsius, latitude_degrees, data_start_year):'
+docstring: 'monthly_temps_celsius: 1-D numpy array of monthly mean temperatures starting in January; latitude_degrees: float
+  in [-90, 90]; data_start_year: int. Return a 1-D numpy array of PET (mm/month), same length as the input.'
+entry_point: eto_thornthwaite
+prelude: |
+  import numpy as np
+reference: |
+  import calendar
+  import math
+  import types
+
+
+  # Wrapper (ours): stand-ins for the package pieces eto_thornthwaite touches on its plain 1-D path: the
+  # exception type, a no-op structlog logger, no Rust kernel (so the Python body runs), and utils.reshape_to_2d
+  # (copied below from climate_indices/utils.py).
+  class InvalidArgumentError(ValueError):
+      def __init__(self, message, **kwargs):
+          super().__init__(message)
+
+
+  _logger = types.SimpleNamespace(error=lambda *a, **k: None, debug=lambda *a, **k: None)
+
+
+  def _native_thornthwaite(values, latitude_radians, data_start_year):
+      return None
+
+
+  _MONTH_DAYS_NONLEAP = np.array([31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31])
+  _MONTH_DAYS_LEAP = np.array([31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31])
+
+  # solar constant [ MJ m-2 min-1]
+  _SOLAR_CONSTANT = 0.0820
+  _LATITUDE_RADIANS_MIN = np.deg2rad(-90.0)
+  _LATITUDE_RADIANS_MAX = np.deg2rad(90.0)
+
+  # valid range for solar declination angle, in radians
+  # Goswami (2015), p.40
+  _SOLAR_DECLINATION_RADIANS_MIN = np.deg2rad(-23.45)
+  _SOLAR_DECLINATION_RADIANS_MAX = np.deg2rad(23.45)
+
+
+  def _validate_latitude_radians(latitude_radians: float | np.ndarray) -> None:
+      """Reject a latitude outside [-90, 90] degrees, or one that is NaN.
+
+      The Python PET loops reach this check only from inside the day loop, so the
+      native dispatch guards call it up front: the same error, and the same error
+      ordering, whichever path computes the result.
+
+      :param latitude_radians: latitude in radians, as a scalar or an array of
+          per-cell latitudes
+      :raise InvalidArgumentError: if the latitude is NaN or out of range
+      """
+      if np.any(np.isnan(latitude_radians)) or not np.all(
+          (_LATITUDE_RADIANS_MIN <= latitude_radians) & (latitude_radians <= _LATITUDE_RADIANS_MAX)
+      ):
+          raise InvalidArgumentError(
+              f"Latitude outside valid range [{_LATITUDE_RADIANS_MIN!r} to {_LATITUDE_RADIANS_MAX!r}]. "
+              f"Received: {latitude_radians!r}",
+              argument_name="latitude_radians",
+              argument_value=str(latitude_radians),
+              valid_values=f"[{_LATITUDE_RADIANS_MIN!r}, {_LATITUDE_RADIANS_MAX!r}]",
+          )
+
+
+  def _sunset_hour_angle(
+      latitude_radians: float | np.ndarray,
+      solar_declination_radians: float | np.ndarray,
+  ) -> float | np.ndarray:
+      """
+      Calculate sunset hour angle (*Ws*) from latitude and solar declination.
+
+      Based on FAO equation 25 in Allen et al (1998).
+
+      :param latitude_radians: latitude in radians, as a scalar or an array of
+          per-cell latitudes
+      :param solar_declination_radians: angle of solar declination in radians, as a
+          scalar or an array broadcastable against the latitude
+      :return: sunset hour angle in radians
+      :rtype: float, or an array of the broadcast latitude/declination shape
+      """
+
+      # validate the latitude argument, element-wise when given per-cell latitudes
+      _validate_latitude_radians(latitude_radians)
+
+      # validate the solar declination angle argument, which can vary between
+      # -23.45 and +23.45 degrees see Goswami (2015) p.40, and
+      # http://www.itacanet.org/the-sun-as-a-source-of-energy/part-1-solar-astronomy/
+      if np.any(np.isnan(solar_declination_radians)) or not np.all(
+          (_SOLAR_DECLINATION_RADIANS_MIN <= solar_declination_radians)
+          & (solar_declination_radians <= _SOLAR_DECLINATION_RADIANS_MAX)
+      ):
+          raise InvalidArgumentError(
+              f"Solar declination angle outside valid range "
+              f"[{_SOLAR_DECLINATION_RADIANS_MIN} to {_SOLAR_DECLINATION_RADIANS_MAX}]. "
+              f"Received: {solar_declination_radians}",
+              argument_name="solar_declination_radians",
+              argument_value=str(solar_declination_radians),
+              valid_values=f"[{_SOLAR_DECLINATION_RADIANS_MIN}, {_SOLAR_DECLINATION_RADIANS_MAX}]",
+          )
+
+      # calculate the cosine of the sunset hour angle (*Ws* in FAO 25)
+      # from latitude and solar declination
+      cos_sunset_hour_angle = -np.tan(latitude_radians) * np.tan(solar_declination_radians)
+
+      # If the cosine of the sunset hour angle is >= 1 there is no sunrise, i.e. 24 hours of darkness
+      # If the cosine of the sunset hour angle is <= -1 there is no sunset, i.e. 24 hours of daylight
+      # See http://www.itacanet.org/the-sun-as-a-source-of-energy/part-3-calculating-solar-angles/
+      # Domain of acos is -1 <= x <= 1 radians (this is not mentioned in FAO-56!)
+      sunset_hour_angle: float | np.ndarray = np.arccos(np.clip(cos_sunset_hour_angle, -1.0, 1.0))
+      return sunset_hour_angle
+
+
+  def _solar_declination(
+      day_of_year: int | np.ndarray,
+  ) -> float | np.ndarray:
+      """
+      Calculate the angle of solar declination from day of the year.
+
+      Based on FAO equation 24 in Allen et al (1998).
+
+      :param day_of_year: day of year integer between 1 and 365 (or 366,
+          in the case of a leap year), or an array of such integers
+      :return: solar declination [radians]
+      :rtype: float, or an array of the same shape as the day of year input
+      :raise ValueError: if the day of year value is not within the range [1-366]
+      """
+      if np.any(np.isnan(day_of_year)) or not np.all((1 <= day_of_year) & (day_of_year <= 366)):
+          raise InvalidArgumentError(
+              f"Day of the year must be in the range [1, 366]. Received: {day_of_year!r}",
+              argument_name="day_of_year",
+              argument_value=str(day_of_year),
+              valid_values="[1, 366]",
+          )
+
+      return 0.409 * np.sin((2.0 * np.pi / 365.0) * day_of_year - 1.39)
+
+
+  def _daylight_hours(
+      sunset_hour_angle_radians: float | np.ndarray,
+  ) -> float | np.ndarray:
+      """
+      Calculate daylight hours from a sunset hour angle.
+
+      Based on FAO equation 34 in Allen et al (1998).
+
+      :param sunset_hour_angle_radians: sunset hour angle, in radians, as a scalar
+          or an array of per-cell values
+      :return: number of daylight hours corresponding to the sunset hour angle
+      :rtype: float, or an array of the same shape as the sunset hour angle input
+      :raise ValueError: if the sunset hour angle is not within valid range
+      """
+
+      # validate the sunset hour angle argument, which has a valid
+      # range of 0 to pi radians (180 degrees), inclusive
+      # see http://mypages.iit.edu/~maslanka/SolarGeo.pdf
+      if np.any(np.isnan(sunset_hour_angle_radians)) or not np.all(
+          (0.0 <= sunset_hour_angle_radians) & (sunset_hour_angle_radians <= math.pi)
+      ):
+          raise InvalidArgumentError(
+              f"Sunset hour angle outside valid range [0.0 to {math.pi}]. Received: {sunset_hour_angle_radians}",
+              argument_name="sunset_hour_angle_radians",
+              argument_value=str(sunset_hour_angle_radians),
+              valid_values=f"[0.0, {math.pi}]",
+          )
+
+      # calculate daylight hours from the sunset hour angle
+      return (24.0 / np.pi) * sunset_hour_angle_radians
+
+
+  def _monthly_mean_daylight_hours(
+      latitude_radians: float | np.ndarray,
+      leap: bool = False,
+  ) -> np.ndarray:
+      """
+      Computes the monthly mean daylight hours at the specified latitude.
+
+      :param latitude_radians: latitude in radians, as a scalar or an array of
+          per-cell latitudes
+      :param leap: whether values should be computed specific to leap years or not
+      :return: the mean daily daylight hours for each calendar month of a year
+      :rtype: numpy.ndarray of floats with shape (12,) for a scalar latitude, or
+          (12, *latitude shape) for an array of per-cell latitudes
+      """
+
+      # get the array of days for each month based
+      # on whether we're in a leap year or not
+      if not leap:
+          month_days = _MONTH_DAYS_NONLEAP
+      else:
+          month_days = _MONTH_DAYS_LEAP
+
+      # allocate an array of daylight hours for each of the 12 months of the year,
+      # with one cell axis per latitude value (none for a scalar latitude)
+      monthly_mean_dlh = np.zeros((12, *np.shape(latitude_radians)))
+
+      # keep a count of the day of the year
+      day_of_year = 1
+
+      # loop over each calendar month to calculate the daylight hours for the month
+      for i, days_in_month in enumerate(month_days):
+          cumulative_daylight_hours: float | np.ndarray = 0.0  # cumulative daylight hours for the month
+          for _ in range(1, days_in_month + 1):
+              daily_solar_declination = _solar_declination(day_of_year)
+              daily_sunset_hour_angle = _sunset_hour_angle(latitude_radians, daily_solar_declination)
+              cumulative_daylight_hours = cumulative_daylight_hours + _daylight_hours(daily_sunset_hour_angle)
+              day_of_year += 1
+
+          # calculate the mean daylight hours of the month
+          monthly_mean_dlh[i] = cumulative_daylight_hours / days_in_month
+
+      return monthly_mean_dlh
+
+
+  def _validate_latitude_cells(
+      latitude_radians: float | np.ndarray,
+      cell_shape: tuple[int, ...],
+  ) -> int:
+      """Validate a per-cell latitude against a block's cell dimensions, and return its rank.
+
+      A latitude array may carry fewer axes than the block's cells: the missing leading
+      axes broadcast, as numpy's right-aligned rules do. A latitude that cannot broadcast
+      to the cell dimensions is rejected here rather than reported as a shape mismatch
+      inside the PET arithmetic.
+
+      :param latitude_radians: latitude in radians, as a scalar or an array of per-cell
+          latitudes
+      :param cell_shape: trailing cell dimensions of the time-major spatial block
+      :return: the number of dimensions the latitude carries
+      :raise InvalidArgumentError: if a latitude array does not broadcast to the cells
+      """
+      latitude_rank = np.ndim(latitude_radians)
+      if latitude_rank == 0:
+          return 0
+
+      latitude_shape = np.shape(latitude_radians)
+      try:
+          fits_cells = np.broadcast_shapes(latitude_shape, cell_shape) == cell_shape
+      except ValueError:
+          fits_cells = False
+      if not fits_cells:
+          raise InvalidArgumentError(
+              f"Latitude array with shape {latitude_shape} does not broadcast to the "
+              f"{cell_shape} cell dimensions of the input block.",
+              argument_name="latitude_degrees",
+              argument_value=str(latitude_shape),
+              valid_values=f"broadcastable to {cell_shape}",
+          )
+      return latitude_rank
+
+
+  def reshape_to_2d(
+      values: np.ndarray,
+      second_axis_length: int,
+  ) -> np.ndarray:
+      """
+      :param values: an 1-D numpy.ndarray of values
+      :param second_axis_length:
+      :return: the original values reshaped to 2-D, with shape
+          [int(original length / second axis length), second axis length]
+      :rtype: 2-D numpy.ndarray of floats
+      """
+
+      # if we've been passed a 2-D array with valid shape then let it pass through
+      shape = values.shape
+      if len(shape) == 2:
+          if shape[1] == second_axis_length:
+              # data is already in the shape we want, return it unaltered
+              return values
+          else:
+              message = (
+                  "Values array has an invalid shape (2-D but second " + f"dimension not {second_axis_length}): {shape}"
+              )
+              _logger.error(
+                  "array_reshape_error",
+                  operation="reshape_to_2d",
+                  reason="invalid_2d_shape",
+                  actual_shape=str(shape),
+                  expected_second_dim=second_axis_length,
+              )
+              raise ValueError(message)
+
+      # otherwise make sure that we've been passed a flat (1-D) array of values
+      elif len(shape) != 1:
+          message = f"Values array has an invalid shape (not 1-D or 2-D): {shape}"
+          _logger.error(
+              "array_reshape_error",
+              operation="reshape_to_2d",
+              reason="invalid_dimensionality",
+              actual_shape=str(shape),
+          )
+          raise ValueError(message)
+
+      # pad the end of the original array in order
+      # to have an ordinal increment, if necessary
+      final_year_values = shape[0] % second_axis_length
+      if final_year_values > 0:
+          pads = second_axis_length - final_year_values
+          values = np.pad(values, pad_width=(0, pads), mode="constant", constant_values=np.nan)
+
+      # we should have an ordinal number of years now
+      # (ordinally divisible by second_axis_length)
+      first_axis_length = int(values.shape[0] / second_axis_length)
+
+      # return the reshaped array
+      result = np.reshape(values, (first_axis_length, second_axis_length))
+      _logger.debug(
+          "array_reshaped",
+          operation="reshape_to_2d",
+          input_shape=str(shape),
+          output_shape=str(result.shape),
+      )
+      return result
+
+
+  utils = types.SimpleNamespace(reshape_to_2d=reshape_to_2d)
+
+
+  def eto_thornthwaite(
+      monthly_temps_celsius: np.ndarray,
+      latitude_degrees: float | np.ndarray,
+      data_start_year: int,
+      spatial_time_major: bool = False,
+  ) -> np.ndarray:
+      """
+      Compute monthly potential evapotranspiration (PET) using the
+      Thornthwaite (1948) method.
+
+      Thornthwaite's equation:
+
+          *PET* = 1.6 (*L*/12) (*N*/30) (10*Ta* / *I*)***a*
+
+      where:
+
+      * *Ta* is the mean daily air temperature, in degrees Celsius (if negative
+          then use 0.0), of the month being calculated
+      * *N* is the number of days in the month being calculated
+      * *L* is the mean day length, in hours, of the month being calculated
+      * *a* = (6.75 x 10-7)*I***3 - (7.71 x 10-5)*I***2 + (1.792 x 10-2)*I* + 0.49239
+      * *I* is a heat index which depends on the 12 monthly mean temperatures and
+          is calculated as the sum of (*Tai* / 5)**1.514 for each month, where
+          *Tai* is the air temperature for each month in the year
+
+      Reference:
+      Thornthwaite, C.W. (1948) An approach toward a rational classification
+      of climate. Geographical Review, Vol. 38, 55-94.
+      https://www.jstor.org/stable/210739
+
+      :param monthly_temps_celsius: array containing a time series (monthly time
+          steps) of mean daily air temperatures in degrees Celsius. This input
+          dataset is assumed to start at January of the initial year, and can have
+          any length. Both 1-D (months) and 2-D (years, 12) input datasets
+          are supported. A time-major spatial block of shape (time, ``*cells``), as
+          declared with ``spatial_time_major``, is also supported. The input is
+          not modified; negative temperatures are treated as zero internally.
+      :param latitude_degrees: latitude of the location, in degrees north (-90..90),
+          as a scalar or as an array of per-cell latitudes broadcastable to the trailing
+          cell dimensions of a time-major spatial block
+      :param data_start_year: year corresponding to the start of the dataset
+      :param spatial_time_major: read a three-or-more-dimensional input as a
+          time-major spatial block, i.e. with the time steps first and the cells in
+          the trailing dimensions, so the calculation runs once per cell set
+      :return: estimated potential evapotranspiration, in millimeters/month. A
+          plain-ndarray series (or cell) in which every temperature is at or below
+          0 degrees C has a heat index of zero and is NaN throughout, not 0.
+      :rtype: 1-D numpy.ndarray of floats with shape: (total # of months), or a
+          time-major block of shape (time, ``*cells``)
+      """
+      original_size = monthly_temps_celsius.size
+      original_time_length = monthly_temps_celsius.shape[0]
+
+      # validate (and fold) the input data array: a declared time-major block folds
+      # into (years, 12, *cells), a 1-D/2-D series into (years, 12)
+      spatial_block = spatial_time_major and monthly_temps_celsius.ndim > 2
+      if spatial_block:
+          values = compute.reshape_time_major(monthly_temps_celsius, compute.Periodicity.monthly)
+      else:
+          values = utils.reshape_to_2d(monthly_temps_celsius, 12)
+
+      # at this point we assume that our dataset array has shape (years, 12, *cells) where
+      # each row is a year with 12 columns of monthly values (Jan, Feb, ..., Dec)
+
+      # convert the latitude from degrees to radians: the 1-D/2-D path takes a scalar,
+      # while a spatial block keeps an array of per-cell latitudes
+      if spatial_block and isinstance(latitude_degrees, np.ndarray):
+          latitude_radians: float | np.ndarray = np.radians(latitude_degrees)
+      else:
+          # float() keeps a non-numeric latitude raising the TypeError it always has
+          latitude_radians = math.radians(float(latitude_degrees))
+
+      # clamp into a new array so reshaped views never change the caller's input
+      values = np.maximum(values, 0.0)
+
+      # the Rust kernel runs the heat index, the daylight correction, and the equation
+      # in one pass when the block and latitude are plain float64; the Python body
+      # below stays the reference implementation and the fallback
+      native_pet = _native_thornthwaite(values, latitude_radians, data_start_year)
+      if native_pet is not None:
+          if spatial_block:
+              return native_pet.reshape(-1, *values.shape[2:])[0:original_time_length]
+          return native_pet.reshape(-1)[0:original_size]
+
+      # mean the monthly temperature values over the year axis, giving us 12 monthly
+      # means for the period of record, one set per cell for a spatial block
+      mean_monthly_temps = np.nanmean(values, axis=0)
+
+      # calculate the heat index (I)
+      heat_index = np.sum(np.power(mean_monthly_temps / 5.0, 1.514), axis=0)
+
+      # calculate the coefficient
+      a = (6.75e-07 * heat_index**3) - (7.71e-05 * heat_index**2) + (1.792e-02 * heat_index) + 0.49239
+
+      # get mean daylight hours for both normal and leap years. The day-length term
+      # carries the month axis and one axis per cell dimension, so that a day-length array
+      # with fewer axes than the cells broadcasts right-aligned, as numpy does.
+      cell_axes = (1,) * (values.ndim - 2)
+      latitude_rank = _validate_latitude_cells(latitude_radians, values.shape[2:])
+      daylight_cell_axes = (1,) * (len(cell_axes) - latitude_rank)
+      mean_daylight_hours_nonleap = np.asarray(_monthly_mean_daylight_hours(latitude_radians, False)).reshape(
+          12, *daylight_cell_axes, *np.shape(latitude_radians)
+      )
+      mean_daylight_hours_leap = np.asarray(_monthly_mean_daylight_hours(latitude_radians, True)).reshape(
+          12, *daylight_cell_axes, *np.shape(latitude_radians)
+      )
+
+      # allocate the PET array we'll fill, then calculate the Thornthwaite equation in
+      # one term per year, month, and cell, per year so that only the year's slice is live
+      pet = np.full(values.shape, np.nan)
+      for year in range(values.shape[0]):
+          if calendar.isleap(data_start_year + year):
+              month_days = _MONTH_DAYS_LEAP.reshape(12, *cell_axes)
+              mean_daylight_hours = mean_daylight_hours_leap
+          else:
+              month_days = _MONTH_DAYS_NONLEAP.reshape(12, *cell_axes)
+              mean_daylight_hours = mean_daylight_hours_nonleap
+
+          pet[year, ...] = (
+              16 * (mean_daylight_hours / 12.0) * (month_days / 30.0) * ((10.0 * values[year, ...] / heat_index) ** a)
+          )
+
+      if spatial_block:
+          # (years, 12, *cells) back to the time-major input layout, dropping any
+          # padded time steps beyond the original number of them
+          return pet.reshape(-1, *values.shape[2:])[0:original_time_length]
+
+      # reshape the dataset from (years, 12) into (months),
+      # i.e. convert from 2-D to 1-D, and truncate to the original length
+      return pet.reshape(-1)[0:original_size]
+make_inputs: |
+  def make_inputs(rng):
+      n = int(rng.integers(12, 61))
+      if rng.random() < 0.5:
+          n = 12 * int(rng.integers(1, 5))
+      lat = float(rng.choice([rng.uniform(-60, 60), 72.0, -78.0, 0.0]))
+      month = np.arange(n) % 12
+      phase = 0.0 if lat >= 0 else np.pi
+      temps = (float(rng.uniform(-8, 22)) + float(rng.uniform(2, 18)) * -np.cos(2 * np.pi * month / 12 + phase)
+               + rng.normal(0, 1.5, size=n))
+      if rng.random() < 0.1:
+          temps = -np.abs(temps) - 1.0          # always freezing: heat index 0
+      start = int(rng.choice([1999, 2000, 2003, 2024, 2100]))
+      return {"args": [temps, lat, start]}
+n_cases: 14
+rtol: 1.0e-09
+atol: 1.0e-09
+notes: The heat index comes from the climatological monthly means over the whole record (after clamping negatives to zero),
+  not from each year's own temperatures. Day length is the average over every day of the month with the day-of-year running
+  through leap days, the constant is 16 (mm), and polar day or night clips the arccos argument.
+solution: |
+  def eto_thornthwaite(monthly_temps_celsius, latitude_degrees, data_start_year):
+      temps = np.asarray(monthly_temps_celsius, dtype=float)
+      n = temps.size
+      years = -(-n // 12)
+      grid = np.full(years * 12, np.nan)
+      grid[:n] = np.maximum(temps, 0.0)
+      grid = grid.reshape(years, 12)
+      clim = np.nanmean(grid, axis=0)
+      heat = np.sum((clim / 5.0) ** 1.514)
+      expo = 6.75e-7 * heat ** 3 - 7.71e-5 * heat ** 2 + 1.792e-2 * heat + 0.49239
+      lat = np.deg2rad(float(latitude_degrees))
+
+      def mean_day_length(leap):
+          days = [31, 29 if leap else 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
+          doy = np.arange(1, sum(days) + 1)
+          decl = 0.409 * np.sin(2 * np.pi / 365.0 * doy - 1.39)
+          ws = np.arccos(np.clip(-np.tan(lat) * np.tan(decl), -1.0, 1.0))
+          hours = 24.0 / np.pi * ws
+          edges = np.cumsum([0] + days)
+          return np.array([hours[edges[i]:edges[i + 1]].mean() for i in range(12)]), np.array(days, float)
+
+      tables = {leap: mean_day_length(leap) for leap in (False, True)}
+      out = np.empty_like(grid)
+      for y in range(years):
+          yr = data_start_year + y
+          leap = yr % 4 == 0 and (yr % 100 != 0 or yr % 400 == 0)
+          L, N = tables[leap]
+          with np.errstate(divide="ignore", invalid="ignore"):
+              out[y] = 16.0 * (L / 12.0) * (N / 30.0) * (10.0 * grid[y] / heat) ** expo
+      return out.ravel()[:n]

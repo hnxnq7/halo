@@ -1,0 +1,302 @@
+id: scvelo-steady-state-gamma
+paper:
+  title: Generalizing RNA velocity to transient cell states through dynamical modeling (Bergen et al., 2020), steady-state
+    model after La Manno et al. (2018)
+  arxiv_id: ''
+  url: https://doi.org/10.1038/s41587-020-0591-3
+  license: BSD-3-Clause (code)
+  field: computational-biology
+repo:
+  url: https://github.com/theislab/scvelo
+  commit: f63c0e70596ced2f1bee8cf07e8ab66037cf86b2
+  path: scvelo/core/_linear_models.py
+  symbol: LinearRegression (fit, _trim_data); scvelo/core/_arithmetic.py prod_sum, sum
+excerpt: |
+  In the steady-state RNA velocity model, unspliced (u) and spliced (s) abundances of a gene satisfy u = gamma s + o at
+  equilibrium, so the degradation ratio gamma is fit per gene by linear regression of u on s over cells, and velocity
+  is u - gamma s - o. Only cells near the two steady states are used: the extreme quantiles of a combined score
+  q_c = s_c / max(max_c s_c, 1e-3) + u_c / max(max_c u_c, 1e-3) (per gene). A single percentile p keeps cells with
+  q >= the p-th percentile of q (numpy's linear-interpolation percentile); a pair (p_lo, p_hi) keeps q <= the p_lo-th
+  or q >= the p_hi-th percentile, and without an offset only the upper value of a pair is used. Without an offset,
+  gamma = sum s u / sum s^2 over the kept cells and o = 0. With an offset, ordinary least squares on the kept cells
+  (m = number kept): gamma = (<su> - <s><u>) / (<s^2> - <s>^2), o = <u> - gamma <s>, means over the kept cells; if
+  the offset must be non-negative and comes out negative, refit through the origin (gamma = sum su / sum s^2) and
+  set o = 0. A gene whose fit is undefined (e.g. all-zero s) gets gamma = 0 and o = 0. Finally gamma may be clipped
+  to a range (lo, hi), or to (-inf, hi) when a single bound is given.
+signature: 'def steady_state_fit(s, u, percentile=None, fit_intercept=False, positive_intercept=True, constrain_ratio=None):'
+docstring: 's, u: (n_cells, n_genes) numpy arrays of spliced and unspliced abundances. percentile: None, a number, or a
+  tuple (lo, hi). constrain_ratio: None, (hi,) or (lo, hi). Return [offsets, gammas], each of shape (n_genes,).'
+entry_point: steady_state_fit
+prelude: |
+  import numpy as np
+reference: |
+  from typing import List, Optional, Tuple, Union
+  import warnings
+  from numpy import ndarray
+  from scipy.sparse import csr_matrix, issparse, spmatrix
+
+
+  def prod_sum(
+      a1: Union[ndarray, spmatrix], a2: Union[ndarray, spmatrix], axis: Optional[int]
+  ) -> ndarray:
+      """Take sum of product of two arrays along given axis.
+
+      Parameters
+      ----------
+      a1
+          First array.
+      a2
+          Second array.
+      axis
+          Axis along which to sum elements. If `None`, all elements will be summed.
+          Defaults to `None`.
+
+      Returns
+      -------
+      ndarray
+          Sum of product of arrays along given axis.
+      """
+      if issparse(a1):
+          return a1.multiply(a2).sum(axis=axis).A1
+      elif axis == 0:
+          return np.einsum("ij, ij -> j", a1, a2) if a1.ndim > 1 else (a1 * a2).sum()
+      elif axis == 1:
+          return np.einsum("ij, ij -> i", a1, a2) if a1.ndim > 1 else (a1 * a2).sum()
+
+
+  def sum(a: Union[ndarray, spmatrix], axis: Optional[int] = None) -> ndarray:
+      """Sum array elements over a given axis.
+
+      Parameters
+      ----------
+      a
+          Elements to sum.
+      axis
+          Axis along which to sum elements. If `None`, all elements will be summed.
+          Defaults to `None`.
+
+      Returns
+      -------
+      ndarray
+          Sum of array along given axis.
+      """
+      if a.ndim == 1:
+          axis = 0
+
+      with warnings.catch_warnings():
+          warnings.simplefilter("ignore")
+          return a.sum(axis=axis).A1 if issparse(a) else a.sum(axis=axis)
+
+
+  class LinearRegression:
+      """Extreme quantile and constraint least square linear regression.
+
+      Parameters
+      ----------
+      percentile
+          Percentile of data on which linear regression line is fit. If `None`, all data
+          is used, if a single value is given, it is interpreted as the upper quantile.
+          Defaults to `None`.
+      fit_intercept
+          Whether to calculate the intercept for model. Defaults to `False`.
+      positive_intercept
+          Whether the intercept it constraint to positive values. Only plays a role when
+          `fit_intercept=True`. Defaults to `True`.
+      constrain_ratio
+          Ratio to which coefficients are clipped. If `None`, the coefficients are not
+          constraint. Defaults to `None`.
+
+      Attributes
+      ----------
+      `coef_`
+          Estimated coefficients of the linear regression line.
+
+      `intercept_`
+          Fitted intercept of linear model. Set to `0.0` if `fit_intercept=False`.
+
+      """
+
+      def __init__(
+          self,
+          percentile: Optional[Union[Tuple, int, float]] = None,
+          fit_intercept: bool = False,
+          positive_intercept: bool = True,
+          constrain_ratio: Optional[Union[Tuple, float]] = None,
+      ):
+          if not fit_intercept and isinstance(percentile, (list, tuple)):
+              self.percentile = percentile[1]
+          else:
+              self.percentile = percentile
+          self.fit_intercept = fit_intercept
+          self.positive_intercept = positive_intercept
+
+          if constrain_ratio is None:
+              self.constrain_ratio = [-np.inf, np.inf]
+          elif len(constrain_ratio) == 1:
+              self.constrain_ratio = [-np.inf, constrain_ratio]
+          else:
+              self.constrain_ratio = constrain_ratio
+
+      def _trim_data(self, data: List) -> List:
+          """Trim data to extreme values.
+
+          Arguments:
+          ---------
+          data
+              Data to be trimmed to extreme quantiles.
+
+          Returns
+          -------
+          List
+              Number of non-trivial entries per column and trimmed data.
+          """
+          if not isinstance(data, List):
+              data = [data]
+
+          data = np.array(
+              [
+                  data_mat.toarray() if issparse(data_mat) else data_mat
+                  for data_mat in data
+              ]
+          )
+
+          # TODO: Add explanatory comment
+          normalized_data = np.sum(
+              data / data.max(axis=1, keepdims=True).clip(1e-3, None), axis=0
+          )
+
+          bound = np.percentile(normalized_data, self.percentile, axis=0)
+
+          if bound.ndim == 1:
+              trimmer = csr_matrix(normalized_data >= bound).astype(bool)
+          else:
+              trimmer = csr_matrix(
+                  (normalized_data <= bound[0]) | (normalized_data >= bound[1])
+              ).astype(bool)
+
+          return [trimmer.getnnz(axis=0)] + [
+              trimmer.multiply(data_mat).tocsr() for data_mat in data
+          ]
+
+      def fit(self, x: ndarray, y: ndarray):
+          """Fit linear model per column.
+
+          Arguments:
+          ---------
+          x
+              Training data of shape `(n_obs, n_vars)`.
+          y
+              Target values of shape `(n_obs, n_vars)`.
+
+          Returns
+          -------
+          self
+              Returns: an instance of self.
+          """
+          n_obs = x.shape[0]
+
+          if self.percentile is not None:
+              n_obs, x, y = self._trim_data(data=[x, y])
+
+          _xx = prod_sum(x, x, axis=0)
+          _xy = prod_sum(x, y, axis=0)
+
+          if self.fit_intercept:
+              _x = sum(x, axis=0) / n_obs
+              _y = sum(y, axis=0) / n_obs
+              self.coef_ = (_xy / n_obs - _x * _y) / (_xx / n_obs - _x**2)
+              self.intercept_ = _y - self.coef_ * _x
+
+              if self.positive_intercept:
+                  idx = self.intercept_ < 0
+                  if self.coef_.ndim > 0:
+                      self.coef_[idx] = _xy[idx] / _xx[idx]
+                  else:
+                      self.coef_ = _xy / _xx
+                  self.intercept_ = np.clip(self.intercept_, 0, None)
+          else:
+              self.coef_ = _xy / _xx
+              self.intercept_ = np.zeros(x.shape[1]) if x.ndim > 1 else 0
+
+          if not np.isscalar(self.coef_):
+              self.coef_[np.isnan(self.coef_)] = 0
+              self.intercept_[np.isnan(self.intercept_)] = 0
+          else:
+              if np.isnan(self.coef_):
+                  self.coef_ = 0
+              if np.isnan(self.intercept_):
+                  self.intercept_ = 0
+
+          self.coef_ = np.clip(self.coef_, *self.constrain_ratio)
+
+          return self
+
+
+  # Wrapper (ours): fit spliced (x) against unspliced (y) per gene, as scvelo's steady-state velocity does, and
+  # return the fitted offsets and degradation ratios gamma.
+  def steady_state_fit(s, u, percentile=None, fit_intercept=False, positive_intercept=True, constrain_ratio=None):
+      lr = LinearRegression(percentile=percentile, fit_intercept=fit_intercept,
+                            positive_intercept=positive_intercept, constrain_ratio=constrain_ratio)
+      lr.fit(s, u)
+      return [np.asarray(lr.intercept_, dtype=float), np.asarray(lr.coef_, dtype=float)]
+make_inputs: |
+  def make_inputs(rng):
+      n_cells, n_genes = int(rng.integers(10, 80)), int(rng.integers(1, 6))
+      gamma = rng.uniform(0.1, 2.0, size=n_genes)
+      s = rng.gamma(0.8, float(rng.choice([1.0, 5.0])), size=(n_cells, n_genes))
+      u = gamma * s + rng.uniform(-0.3, 0.6, size=n_genes) + rng.normal(0, 0.3, size=(n_cells, n_genes))
+      u = np.clip(u, 0, None)
+      if rng.random() < 0.4:                 # count-like data: ties in the selection score
+          s, u = np.round(s), np.round(u)
+      if rng.random() < 0.2:                 # a gene never detected
+          s[:, 0] = 0.0
+          u[:, 0] = 0.0
+      percentile = [None, 95, 98, (5, 95), (10, 90)][int(rng.integers(0, 5))]
+      kw = {"percentile": percentile, "fit_intercept": bool(rng.random() < 0.6),
+            "positive_intercept": bool(rng.random() < 0.7),
+            "constrain_ratio": [None, None, (1.5,), (0.2, 1.2)][int(rng.integers(0, 4))]}
+      return {"args": [s, u], "kwargs": kw}
+n_cases: 16
+rtol: 1.0e-08
+atol: 1.0e-10
+notes: Selection uses both layers, each scaled by its own per-gene maximum (floored at 1e-3), and keeps ties at the percentile
+  (>=). Means in the offset fit are over the selected cells only. A negative offset triggers a through-origin refit rather
+  than just clipping it, and NaN fits become zero before the ratio clip.
+solution: |
+  def steady_state_fit(s, u, percentile=None, fit_intercept=False, positive_intercept=True, constrain_ratio=None):
+      s, u = np.asarray(s, dtype=float), np.asarray(u, dtype=float)
+      n_cells, n_genes = s.shape
+      if constrain_ratio is None:
+          low, high = -np.inf, np.inf
+      elif len(constrain_ratio) == 1:
+          low, high = -np.inf, constrain_ratio[0]
+      else:
+          low, high = constrain_ratio
+      if not fit_intercept and isinstance(percentile, (list, tuple)):
+          percentile = percentile[1]
+      offsets, gammas = np.zeros(n_genes), np.zeros(n_genes)
+      for g in range(n_genes):
+          x, y = s[:, g], u[:, g]
+          if percentile is not None:
+              score = x / max(x.max(), 1e-3) + y / max(y.max(), 1e-3)
+              if isinstance(percentile, (list, tuple)):
+                  lo_b, hi_b = np.percentile(score, percentile)
+                  pick = (score <= lo_b) | (score >= hi_b)
+              else:
+                  pick = score >= np.percentile(score, percentile)
+              x, y = x[pick], y[pick]
+          sxx, sxy = np.dot(x, x), np.dot(x, y)
+          with np.errstate(divide="ignore", invalid="ignore"):
+              if fit_intercept:
+                  m = x.size
+                  mx, my = x.sum() / m, y.sum() / m
+                  gamma = (sxy / m - mx * my) / (sxx / m - mx ** 2)
+                  offset = my - gamma * mx
+                  if positive_intercept and offset < 0:
+                      gamma = sxy / sxx
+                      offset = 0.0
+              else:
+                  gamma, offset = sxy / sxx, 0.0
+          gammas[g] = 0.0 if np.isnan(gamma) else gamma
+          offsets[g] = 0.0 if np.isnan(offset) else offset
+      return [offsets, np.clip(gammas, low, high)]

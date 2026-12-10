@@ -1,0 +1,180 @@
+id: elephant-lvr
+paper:
+  title: Relating neuronal firing patterns to functional differentiation of cerebral cortex (Shinomoto et al., 2009), revised
+    local variation LvR
+  arxiv_id: ''
+  url: https://doi.org/10.1371/journal.pcbi.1000433
+  license: BSD-3-Clause (code)
+  field: neuroscience
+repo:
+  url: https://github.com/NeuralEnsemble/elephant
+  commit: 86add3b5eb10a74bcedd7c298691db433f33e0dc
+  path: elephant/statistics.py
+  symbol: lvr, __variation_check
+excerpt: |
+  The local variation Lv measures how irregular a spike train is from consecutive inter-spike intervals (ISIs),
+  comparing each interval only with its neighbour so that slow rate changes do not inflate it. Shinomoto et al.
+  revise it to discount the refractory period. Given N consecutive ISIs I_1..I_N (milliseconds) and a refractoriness
+  constant R >= 0 (milliseconds, 5 ms recommended), the revised local variation is
+    LvR = 3 / (N - 1) * sum_{i=1}^{N-1} (1 - 4 I_i I_{i+1} / (I_i + I_{i+1})^2) * (1 + 4 R / (I_i + I_{i+1})).
+  There are N - 1 adjacent pairs, so the sum is an average over pairs (times 3). With R = 0 it reduces to the
+  ordinary Lv = 3/(N-1) * sum ((I_i - I_{i+1}) / (I_i + I_{i+1}))^2, which is 1 for a Poisson process, near 0 for
+  a clock-like train and above 1 for bursty firing. At least two intervals are needed; with fewer, the measure is
+  undefined: return NaN when asked to (with_nan=True), otherwise raise ValueError. Inputs must be 1-D.
+signature: 'def lvr(time_intervals, R=5.0, with_nan=False):'
+docstring: 'time_intervals: 1-D numpy array of consecutive ISIs in ms; R: refractoriness constant in ms. Return LvR as a
+  float (NaN for fewer than two intervals when with_nan is True).'
+entry_point: lvr
+prelude: |
+  import warnings
+  import numpy as np
+reference: |
+  # Wrapper (ours): stand-in for the `quantities` package. Plain numbers are not Quantities, so elephant takes
+  # them as milliseconds, exactly as it does for unit-less input.
+  class pq:
+      class Quantity:
+          pass
+      ms = 1.0
+
+
+  def __variation_check(v, with_nan):
+      # ensure the input ia a vector
+      if v.ndim != 1:
+          raise ValueError("The input must be a vector, not a {}-dim matrix.".
+                           format(v.ndim))
+
+      # ensure we have enough entries
+      if v.size < 2:
+          if with_nan:
+              warnings.warn("The input size is too small. Please provide"
+                            "an input with more than 1 entry. Returning `NaN`"
+                            "since the argument `with_nan` is `True`")
+              return np.nan
+          raise ValueError("Input size is too small. Please provide "
+                           "an input with more than 1 entry. Set 'with_nan' "
+                           "to True to replace the error by a warning.")
+
+      return None
+
+
+  def lvr(time_intervals, R=5*pq.ms, with_nan=False):
+      r"""
+      Calculate the measure of revised local variation LvR for a sequence of time
+      intervals between events :cite:`statistics-Shinomoto2009_e1000433`.
+
+      Given a vector :math:`I` containing a sequence of intervals, the LvR is
+      defined as:
+
+      .. math::
+          LvR := \frac{3}{N-1} \sum_{i=1}^{N-1}
+                              \left(1-\frac{4 I_i I_{i+1}}
+                              {(I_i+I_{i+1})^2}\right)
+                              \left(1+\frac{4 R}{I_i+I_{i+1}}\right)
+
+      The LvR is a revised version of the Lv, with enhanced invariance to firing
+      rate fluctuations by introducing a refractoriness constant R. The LvR with
+      `R=5ms` was shown to outperform other ISI variability measures in spike
+      trains with firing rate fluctuations and sensory stimuli
+      :cite:`statistics-Shinomoto2009_e1000433`.
+
+      Parameters
+      ----------
+      time_intervals : pq.Quantity or np.ndarray or list
+          Vector of consecutive time intervals. Must have time units, if not unit
+          is passed `ms` are assumed.
+      R : pq.Quantity or int or float, optional
+          Refractoriness constant (R >= 0). If no quantity is passed `ms` are
+          assumed.
+          Default: 5 * pq.ms
+      with_nan : bool, optional
+          If True, LvR of a spike train with less than two spikes results in a
+          np.NaN value and a warning is raised.
+          If False, a `ValueError` exception is raised with a spike train with
+          less than two spikes.
+          Default: False
+
+      Returns
+      -------
+      float
+          The LvR of the inter-spike interval of the input sequence.
+
+      Raises
+      ------
+      ValueError
+          If an empty list is specified, or if the sequence has less than two
+          entries and `with_nan` is False.
+
+          If a matrix is passed to the function. Only vector inputs are
+          supported.
+
+      Warns
+      -----
+      UserWarning
+          If `with_nan` is True and the `lvr` is calculated for a spike train
+          with less than two spikes, generating a np.NaN.
+          If R is passed without any units attached milliseconds are assumed.
+
+      Examples
+      --------
+      >>> from elephant import statistics
+      >>> statistics.lvr([0.3, 4.5, 6.7, 9.3], R=0.005)
+      0.833907445980624
+      """
+      if isinstance(R, pq.Quantity):
+          R = R.rescale('ms').magnitude
+      else:
+          warnings.warn('No units specified for R, assuming milliseconds (ms)')
+
+      if R < 0:
+          raise ValueError('R must be >= 0')
+
+      # check units of intervals if available
+      if isinstance(time_intervals, pq.Quantity):
+          time_intervals = time_intervals.rescale('ms').magnitude
+      else:
+          warnings.warn('No units specified for time_intervals,'
+                        ' assuming milliseconds (ms)')
+
+      # convert to array, cast to float
+      time_intervals = np.asarray(time_intervals)
+      np_nan = __variation_check(time_intervals, with_nan)
+      if np_nan is not None:
+          return np_nan
+
+      N = len(time_intervals)
+      t = time_intervals[:-1] + time_intervals[1:]
+      frac1 = 4 * time_intervals[:-1] * time_intervals[1:] / t**2
+      frac2 = 4 * R / t
+      lvr = (3 / (N-1)) * np.sum((1-frac1) * (1+frac2))
+      return lvr
+make_inputs: |
+  def make_inputs(rng):
+      if rng.random() < 0.12:
+          n = int(rng.integers(0, 2))
+          return {"args": [rng.gamma(1.0, 20.0, size=n)], "kwargs": {"R": 5.0, "with_nan": True}}
+      n = int(rng.integers(2, 60))
+      shape = float(rng.choice([0.3, 1.0, 4.0, 20.0]))      # bursty, Poisson, regular, clock-like
+      scale = float(rng.choice([2.0, 10.0, 50.0])) / shape
+      isi = rng.gamma(shape, scale, size=n) + float(rng.choice([0.0, 1.5]))
+      R = float(rng.choice([0.0, 1.0, 5.0, 20.0]))
+      return {"args": [isi], "kwargs": {"R": R, "with_nan": bool(rng.random() < 0.5)}}
+n_cases: 14
+rtol: 1.0e-09
+atol: 1.0e-12
+notes: There are N-1 adjacent pairs for N intervals, so the prefactor is 3/(N-1), not 3/N. R enters each pair's term through
+  the factor (1 + 4R/(I_i + I_{i+1})), and R and the intervals share units (ms). Fewer than two intervals gives NaN only
+  when with_nan is set.
+solution: |
+  def lvr(time_intervals, R=5.0, with_nan=False):
+      isi = np.asarray(time_intervals, dtype=float)
+      if isi.ndim != 1:
+          raise ValueError("time_intervals must be 1-D")
+      if isi.size < 2:
+          if with_nan:
+              return np.nan
+          raise ValueError("need at least two intervals")
+      left, right = isi[:-1], isi[1:]
+      pair_sum = left + right
+      irregularity = 1.0 - 4.0 * left * right / pair_sum ** 2
+      refractory = 1.0 + 4.0 * R / pair_sum
+      return float(3.0 * np.sum(irregularity * refractory) / (isi.size - 1))

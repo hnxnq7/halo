@@ -1,0 +1,199 @@
+id: astropy-lombscargle-floating-mean
+paper:
+  title: Understanding the Lomb-Scargle Periodogram (VanderPlas, 2018); floating-mean form after Zechmeister & Kurster (2009)
+  arxiv_id: '1703.09824'
+  url: https://arxiv.org/abs/1703.09824
+  license: BSD-3-Clause (code)
+  field: astronomy
+repo:
+  url: https://github.com/astropy/astropy
+  commit: eebbbf3dfef57ffbcacd288e34ce86c553b1cc4e
+  path: astropy/timeseries/periodograms/lombscargle/implementations/slow_impl.py
+  symbol: lombscargle_slow
+excerpt: |
+  The Lomb-Scargle periodogram of unevenly sampled data (t_i, y_i, dy_i) is the improvement in a weighted least-squares
+  fit of a sinusoid at each trial frequency f (cycles per unit time; omega = 2 pi f). Use normalized weights
+  w_i = dy_i^-2 / sum_j dy_j^-2 (dy = None means all equal). If the mean is fitted or the data are to be centred, first
+  subtract the weighted mean sum_i w_i y_i from y. The model is y ~ A sin(omega t) + B cos(omega t), plus a free
+  constant offset when fit_mean is True (the generalized, floating-mean periodogram). The raw power P(f) is the
+  reduction of the weighted residual sum of squares sum_i w_i (y_i - model_i)^2 relative to the zero model (with the
+  offset included in the fitted model when fit_mean is True), computed after the centring step. With
+  YY = sum_i w_i y_i^2 (of the possibly centred y), the normalizations are:
+    standard: P / YY;   model: P / (YY - P);   log: -ln(1 - P / YY);   psd: P * 0.5 * sum_i dy_i^-2.
+  Classically P is written with a time offset tau that decouples the sine and cosine terms,
+  tan(2 omega tau) = S2 / C2, where with a floating mean the weighted sums S2, C2 must be corrected by the weighted
+  means of sin(omega t) and cos(omega t).
+signature: 'def lombscargle_slow(t, y, dy, frequency, normalization="standard", fit_mean=True, center_data=True):'
+docstring: 't, y: 1-D numpy arrays; dy: 1-D array or None; frequency: 1-D array of frequencies (not angular). Return the
+  power at each frequency as a 1-D numpy array.'
+entry_point: lombscargle_slow
+prelude: |
+  import numpy as np
+reference: |
+  def lombscargle_slow(  # ruff: ignore[PLR0917]
+      t, y, dy, frequency, normalization="standard", fit_mean=True, center_data=True
+  ):
+      """Lomb-Scargle Periodogram.
+
+      This is a pure-python implementation of the original Lomb-Scargle formalism
+      (e.g. [1]_, [2]_), with the addition of the floating mean (e.g. [3]_)
+
+      Parameters
+      ----------
+      t, y, dy : array-like
+          Times, values, and errors of the data points. These should be
+          broadcastable to the same shape. None should be `~astropy.units.Quantity`.
+      frequency : array-like
+          Frequencies (not angular frequencies) at which to calculate periodogram.
+      normalization : str, optional
+          Normalization to use for the periodogram.
+          Options are 'standard', 'model', 'log', or 'psd'.
+      fit_mean : bool, optional
+          If True, include a constant offset as part of the model at each
+          frequency. This can lead to more accurate results, especially in the
+          case of incomplete phase coverage.
+      center_data : bool, optional
+          If True, pre-center the data by subtracting the weighted mean
+          of the input data. This is especially important if ``fit_mean = False``.
+
+      Returns
+      -------
+      power : array-like
+          Lomb-Scargle power associated with each frequency.
+          Units of the result depend on the normalization.
+
+      References
+      ----------
+      .. [1] W. Press et al, Numerical Recipes in C (2002)
+      .. [2] Scargle, J.D. 1982, ApJ 263:835-853
+      .. [3] M. Zechmeister and M. Kurster, A&A 496, 577-584 (2009)
+      """
+      if dy is None:
+          dy = 1
+
+      t, y, dy = np.broadcast_arrays(t, y, dy)
+      frequency = np.asarray(frequency)
+
+      if t.ndim != 1:
+          raise ValueError("t, y, dy should be one dimensional")
+      if frequency.ndim != 1:
+          raise ValueError("frequency should be one-dimensional")
+
+      w = dy**-2.0
+      w /= w.sum()
+
+      # if fit_mean is true, centering the data now simplifies the math below.
+      if fit_mean or center_data:
+          y = y - np.dot(w, y)
+
+      omega = 2 * np.pi * frequency
+      omega = omega.ravel()[np.newaxis, :]
+
+      # make following arrays into column vectors
+      t, y, dy, w = (x[:, np.newaxis] for x in (t, y, dy, w))
+
+      sin_omega_t = np.sin(omega * t)
+      cos_omega_t = np.cos(omega * t)
+
+      # compute time-shift tau
+      # S2 = np.dot(w.T, np.sin(2 * omega * t)
+      S2 = 2 * np.dot(w.T, sin_omega_t * cos_omega_t)
+      # C2 = np.dot(w.T, np.cos(2 * omega * t)
+      C2 = 2 * np.dot(w.T, 0.5 - sin_omega_t**2)
+
+      if fit_mean:
+          S = np.dot(w.T, sin_omega_t)
+          C = np.dot(w.T, cos_omega_t)
+
+          S2 -= 2 * S * C
+          C2 -= C * C - S * S
+
+      # compute components needed for the fit
+      omega_t_tau = omega * t - 0.5 * np.arctan2(S2, C2)
+
+      sin_omega_t_tau = np.sin(omega_t_tau)
+      cos_omega_t_tau = np.cos(omega_t_tau)
+
+      Y = np.dot(w.T, y)
+
+      wy = w * y
+
+      YCtau = np.dot(wy.T, cos_omega_t_tau)
+      YStau = np.dot(wy.T, sin_omega_t_tau)
+      CCtau = np.dot(w.T, cos_omega_t_tau * cos_omega_t_tau)
+      SStau = np.dot(w.T, sin_omega_t_tau * sin_omega_t_tau)
+
+      if fit_mean:
+          Ctau = np.dot(w.T, cos_omega_t_tau)
+          Stau = np.dot(w.T, sin_omega_t_tau)
+
+          YCtau -= Y * Ctau
+          YStau -= Y * Stau
+          CCtau -= Ctau * Ctau
+          SStau -= Stau * Stau
+
+      p = YCtau * YCtau / CCtau + YStau * YStau / SStau
+      YY = np.dot(w.T, y * y)
+
+      if normalization == "standard":
+          p /= YY
+      elif normalization == "model":
+          p /= YY - p
+      elif normalization == "log":
+          p = -np.log(1 - p / YY)
+      elif normalization == "psd":
+          p *= 0.5 * (dy**-2.0).sum()
+      else:
+          raise ValueError(f"normalization='{normalization}' not recognized")
+      return p.ravel()
+make_inputs: |
+  def make_inputs(rng):
+      n = int(rng.integers(8, 60))
+      t = np.sort(rng.uniform(0, float(rng.choice([5.0, 30.0, 200.0])), size=n))
+      f0 = float(rng.uniform(0.2, 3.0))
+      y = 2.0 + float(rng.uniform(0, 5)) + rng.uniform(0.3, 2.0) * np.sin(2 * np.pi * f0 * t + rng.uniform(0, 6))
+      dy = rng.uniform(0.1, 1.0, size=n)
+      y = y + rng.normal(0, 1, size=n) * dy
+      if rng.random() < 0.3:
+          dy = None
+      frequency = np.sort(rng.uniform(0.05, 5.0, size=int(rng.integers(1, 25))))
+      kw = {"normalization": str(rng.choice(["standard", "model", "log", "psd"])),
+            "fit_mean": bool(rng.random() < 0.6), "center_data": bool(rng.random() < 0.7)}
+      return {"args": [t, y, dy, frequency], "kwargs": kw}
+n_cases: 16
+rtol: 1.0e-07
+atol: 1.0e-10
+notes: The data carry a large offset, so whether the mean is removed (center_data) and whether an offset is fitted (fit_mean)
+  both matter; with fit_mean the data are centred even if center_data is False. Weights are normalized to sum to one, so
+  the psd normalization multiplies by half the sum of the raw inverse variances.
+solution: |
+  def lombscargle_slow(t, y, dy, frequency, normalization="standard", fit_mean=True, center_data=True):
+      t = np.asarray(t, dtype=float)
+      y = np.asarray(y, dtype=float)
+      inv_var = np.ones_like(t) if dy is None else np.broadcast_to(np.asarray(dy, dtype=float), t.shape) ** -2.0
+      w = inv_var / inv_var.sum()
+      if fit_mean or center_data:
+          y = y - np.dot(w, y)
+      root_w = np.sqrt(w)
+      target = y * root_w
+      yy = np.dot(w, y * y)
+      power = []
+      for f in np.ravel(frequency):
+          phase = 2 * np.pi * f * t
+          cols = [np.sin(phase), np.cos(phase)]
+          if fit_mean:
+              cols.append(np.ones_like(t))
+          design = np.stack(cols, axis=1) * root_w[:, None]
+          beta = np.linalg.lstsq(design, target, rcond=None)[0]
+          resid = target - design @ beta
+          power.append(yy - resid @ resid)
+      p = np.array(power)
+      if normalization == "standard":
+          return p / yy
+      if normalization == "model":
+          return p / (yy - p)
+      if normalization == "log":
+          return -np.log(1 - p / yy)
+      if normalization == "psd":
+          return p * 0.5 * inv_var.sum()
+      raise ValueError(normalization)

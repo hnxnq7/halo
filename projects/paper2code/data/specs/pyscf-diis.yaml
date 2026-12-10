@@ -1,0 +1,365 @@
+id: pyscf-diis
+paper:
+  title: Convergence acceleration of iterative sequences. The case of SCF iteration (Pulay, 1980), DIIS
+  arxiv_id: ''
+  url: https://doi.org/10.1016/0009-2614(80)80396-4
+  license: Apache-2.0 (code)
+  field: chemistry
+repo:
+  url: https://github.com/pyscf/pyscf
+  commit: dc78c7b13b4384c5c862c443c99311a6164a26f0
+  path: pyscf/lib/diis.py
+  symbol: DIIS.update, DIIS.extrapolate
+excerpt: |
+  Pulay's direct inversion in the iterative subspace (DIIS) accelerates a fixed-point iteration such as SCF. Keep the
+  last `space` trial vectors x_i with their error vectors e_i (flattened). The extrapolated vector is x = sum_i c_i x_i,
+  where c minimizes |sum_i c_i e_i|^2 subject to sum_i c_i = 1. With B_ij = <e_i, e_j>, the Lagrangian conditions give
+  the bordered linear system
+    [[0, 1, ..., 1], [1, B_11 ... B_1n], ..., [1, B_n1 ... B_nn]] [lambda, c_1..c_n]^T = [1, 0, ..., 0]^T.
+  If any eigenvalue of the bordered matrix has magnitude below 1e-14 (linearly dependent errors), solve it instead
+  with the eigen-decomposition, keeping only eigenvalues above that threshold (a pseudo-inverse); otherwise solve
+  directly. Extrapolation starts as soon as one vector is stored. When explicit error vectors are not supplied, the
+  error of a new trial vector is its difference from the previous vector DIIS returned: the very first trial vector is
+  only remembered (and returned unchanged, without entering the subspace), and every later x enters with
+  e = x - x_prev_returned. When more than `space` vectors have been seen, the oldest pair is replaced.
+signature: 'def diis_run(xs, errs=None, space=6):'
+docstring: 'xs: list of numpy arrays (trial vectors, any shape, all the same); errs: None or a list of error arrays, one
+  per trial vector; space: subspace size. Feed the vectors in order and return the list of vectors DIIS returns after each
+  one, each with the shape of its trial vector.'
+entry_point: diis_run
+prelude: |
+  import numpy as np
+reference: |
+  import sys
+  import types
+  import numpy
+  import scipy.linalg
+
+
+  # Wrapper (ours): minimal stand-ins for the pyscf modules the class touches (config defaults, a no-op logger,
+  # misc.prange copied from pyscf/lib/misc.py). Vectors here are small, so everything stays in core.
+  __config__ = types.SimpleNamespace()
+
+
+  def _prange(start, end, step):
+      if start < end:
+          for i in range(start, end, step):
+              yield i, min(i+step, end)
+
+
+  misc = types.SimpleNamespace(prange=_prange, StreamObject=types.SimpleNamespace(stdout=sys.stdout))
+  logger = types.SimpleNamespace(INFO=4, debug=lambda *a, **k: None, debug1=lambda *a, **k: None,
+                                 warn=lambda *a, **k: None)
+
+  INCORE_SIZE = getattr(__config__, 'lib_diis_incore_size', 10000000)  # 80 MB
+  BLOCK_SIZE  = getattr(__config__, 'lib_diis_block_size', 20000000)  # ~ 160/320 MB
+
+
+  class DIIS:
+      '''Direct inversion in the iterative subspace method.
+
+      Attributes:
+          space : int
+              DIIS subspace size. The maximum number of the vectors to be stored.
+          min_space
+              The minimal size of subspace before DIIS extrapolation.
+
+      Functions:
+          update(x, xerr=None) :
+              If xerr the error vector is given, this function will push the target
+              vector and error vector in the DIIS subspace, and use the error vector
+              to extrapolate the vector and return the extrapolated vector.
+              If xerr is None, this function will take the difference between
+              the current given vector and the last given vector as the error
+              vector to extrapolate the vector.
+
+      Examples:
+
+      >>> from pyscf import gto, scf, lib
+      >>> mol = gto.M(atom='H 0 0 0; H 0 0 1', basis='ccpvdz')
+      >>> mf = scf.RHF(mol)
+      >>> h = mf.get_hcore()
+      >>> s = mf.get_ovlp()
+      >>> e, c = mf.eig(h, s)
+      >>> occ = mf.get_occ(e, c)
+      >>> # DIIS without error vector
+      >>> adiis = lib.diis.DIIS()
+      >>> for i in range(7):
+      ...     dm = mf.make_rdm1(c, occ)
+      ...     f = h + mf.get_veff(mol, dm)
+      ...     if i > 1:
+      ...         f = adiis.update(f)
+      ...     e, c = mf.eig(f, s)
+      ...     print('E_%d = %.12f' % (i, mf.energy_tot(dm, h, mf.get_veff(mol, dm))))
+      E_0 = -1.050329433306
+      E_1 = -1.098566175145
+      E_2 = -1.100103795287
+      E_3 = -1.100152104615
+      E_4 = -1.100153706922
+      E_5 = -1.100153764848
+      E_6 = -1.100153764878
+
+      >>> # Take Hartree-Fock gradients as the error vector
+      >>> adiis = lib.diis.DIIS()
+      >>> for i in range(7):
+      ...     dm = mf.make_rdm1(c, occ)
+      ...     f = h + mf.get_veff(mol, dm)
+      ...     if i > 1:
+      ...         f = adiis.update(f, mf.get_grad(c, occ, f))
+      ...     e, c = mf.eig(f, s)
+      ...     print('E_%d = %.12f' % (i, mf.energy_tot(dm, h, mf.get_veff(mol, dm))))
+      E_0 = -1.050329433306
+      E_1 = -1.098566175145
+      E_2 = -1.100103795287
+      E_3 = -1.100152104615
+      E_4 = -1.100153763813
+      E_5 = -1.100153764878
+      E_6 = -1.100153764878
+      '''
+      def __init__(self, dev=None, filename=None,
+                   incore=getattr(__config__, 'lib_diis_DIIS_incore', False)):
+          if dev is not None:
+              self.verbose = dev.verbose
+              self.stdout = dev.stdout
+          else:
+              self.verbose = logger.INFO
+              self.stdout = misc.StreamObject.stdout
+          self.space = 6
+          self.min_space = 1
+          self.incore = incore
+
+  ##################################################
+  # don't modify the following private variables, they are not input options
+          self.filename = filename
+          self._diisfile = None
+          self._buffer = {}
+          self._bookkeep = [] # keep the ordering of input vectors
+          self._head = 0
+          self._H = None
+          self._xprev = None
+          self._err_vec_touched = False
+
+      def _store(self, key, value):
+          incore = value.size < INCORE_SIZE or self.incore
+          if incore:
+              self._buffer[key] = value
+
+          # save the error vector if filename is given, this file can be used to
+          # restore the DIIS state
+          if (not incore) or isinstance(self.filename, str):
+              if self._diisfile is None:
+                  self._diisfile = misc.H5TmpFile(self.filename, 'w')
+              if key in self._diisfile:
+                  self._diisfile[key][:] = value
+              else:
+                  self._diisfile[key] = value
+  # to avoid "Unable to find a valid file signature" error when reload the hdf5
+  # file from a crashed calculation
+              self._diisfile.flush()
+
+      def push_err_vec(self, xerr):
+          self._err_vec_touched = True
+          if self._head >= self.space:
+              self._head = 0
+          key = 'e%d' % self._head
+          self._store(key, xerr.ravel())
+
+      def push_vec(self, x):
+          x = x.ravel()
+
+          if len(self._bookkeep) >= self.space:
+              self._bookkeep = self._bookkeep[1-self.space:]
+
+          if self._err_vec_touched:
+              self._bookkeep.append(self._head)
+              key = 'x%d' % (self._head)
+              self._store(key, x)
+              self._head += 1
+
+          elif self._xprev is None:
+              # If push_err_vec is not called in advance, the error vector is generated
+              # as the diff of the current vec and previous returned vec (._xprev)
+              # So store the first trial vec as the previous returned vec
+              self._xprev = x
+              self._store('xprev', x)
+              if 'xprev' not in self._buffer:  # not incore
+                  self._xprev = self._diisfile['xprev']
+
+          else:
+              if self._head >= self.space:
+                  self._head = 0
+              self._bookkeep.append(self._head)
+              ekey = 'e%d'%self._head
+              xkey = 'x%d'%self._head
+              self._store(xkey, x)
+              if x.size < INCORE_SIZE or self.incore:
+                  self._store(ekey, x - numpy.asarray(self._xprev))
+              else:  # not call _store to reduce memory footprint
+                  if ekey not in self._diisfile:
+                      self._diisfile.create_dataset(ekey, (x.size,), x.dtype)
+                  edat = self._diisfile[ekey]
+                  for p0, p1 in misc.prange(0, x.size, BLOCK_SIZE):
+                      edat[p0:p1] = x[p0:p1] - self._xprev[p0:p1]
+                  self._diisfile.flush()
+              self._head += 1
+
+      def get_err_vec(self, idx):
+          if self._buffer:
+              return self._buffer['e%d'%idx]
+          else:
+              return self._diisfile['e%d'%idx]
+
+      def get_vec(self, idx):
+          if self._buffer:
+              return self._buffer['x%d'%idx]
+          else:
+              return self._diisfile['x%d'%idx]
+
+      def get_num_vec(self):
+          return len(self._bookkeep)
+
+      def update(self, x, xerr=None):
+          '''Extrapolate vector
+
+          * If xerr the error vector is given, this function will push the target
+          vector and error vector in the DIIS subspace, and use the error vector
+          to extrapolate the vector and return the extrapolated vector.
+          * If xerr is None, this function will take the difference between
+          the current given vector and the last given vector as the error
+          vector to extrapolate the vector.
+          '''
+          if xerr is not None:
+              self.push_err_vec(xerr)
+          self.push_vec(x)
+
+          nd = self.get_num_vec()
+          if nd < self.min_space:
+              return x
+
+          dt = numpy.asarray(self.get_err_vec(self._head-1))
+          if self._H is None:
+              self._H = numpy.zeros((self.space+1,self.space+1), dt.dtype)
+              self._H[0,1:] = self._H[1:,0] = 1
+          for i in range(nd):
+              tmp = 0
+              dti = self.get_err_vec(i)
+              for p0, p1 in misc.prange(0, dt.size, BLOCK_SIZE):
+                  tmp += numpy.dot(dt[p0:p1].conj(), dti[p0:p1])
+              self._H[self._head,i+1] = tmp
+              self._H[i+1,self._head] = tmp.conjugate()
+          dt = None
+
+          if self._xprev is None:
+              xnew = self.extrapolate(nd)
+          else:
+              self._xprev = None # release memory first
+              self._xprev = xnew = self.extrapolate(nd)
+
+              self._store('xprev', xnew)
+              if 'xprev' not in self._buffer:  # not incore
+                  self._xprev = self._diisfile['xprev']
+          return xnew.reshape(x.shape)
+
+      def extrapolate(self, nd=None):
+          if nd is None:
+              nd = self.get_num_vec()
+          if nd == 0:
+              raise RuntimeError('No vector found in DIIS object.')
+
+          h = self._H[:nd+1,:nd+1]
+          g = numpy.zeros(nd+1, h.dtype)
+          g[0] = 1
+
+          w, v = scipy.linalg.eigh(h)
+          if numpy.any(abs(w)<1e-14):
+              logger.debug(self, 'Linear dependence found in DIIS error vectors.')
+              idx = abs(w)>1e-14
+              c = numpy.dot(v[:,idx]*(1./w[idx]), numpy.dot(v[:,idx].T.conj(), g))
+          else:
+              try:
+                  c = numpy.linalg.solve(h, g)
+              except numpy.linalg.LinAlgError as e:
+                  logger.warn(self, ' diis singular, eigh(h) %s', w)
+                  raise e
+          logger.debug1(self, 'diis-c %s', c)
+
+          xnew = None
+          for i, ci in enumerate(c[1:]):
+              xi = self.get_vec(i)
+              if xnew is None:
+                  xnew = numpy.zeros(xi.size, c.dtype)
+              for p0, p1 in misc.prange(0, xi.size, BLOCK_SIZE):
+                  xnew[p0:p1] += xi[p0:p1] * ci
+          return xnew
+
+
+  # Wrapper (ours): feed a sequence of trial vectors (and optional error vectors) through DIIS.update.
+  def diis_run(xs, errs=None, space=6):
+      adiis = DIIS()
+      adiis.space = space
+      out = []
+      for i, x in enumerate(xs):
+          out.append(adiis.update(x, None if errs is None else errs[i]))
+      return out
+make_inputs: |
+  def make_inputs(rng):
+      dim = int(rng.integers(4, 10))
+      shape = (dim,) if rng.random() < 0.6 else (dim, 2)
+      steps = int(rng.integers(1, 12))
+      space = int(rng.integers(2, min(7, dim)))     # fewer stored errors than dimensions: a well-posed subspace
+      fixed = rng.normal(size=shape)
+      A = rng.normal(size=(int(np.prod(shape)),) * 2)
+      A *= 0.8 / max(abs(np.linalg.eigvals(A)))
+      x = fixed + rng.normal(size=shape)
+      xs, errs = [], []
+      for _ in range(steps):
+          xs.append(x.copy())
+          new = fixed + (A @ (x - fixed).ravel()).reshape(shape)
+          errs.append(new - x)          # the residual of the fixed-point map
+          x = new
+      with_errs = rng.random() < 0.5
+      if with_errs and steps > 2 and rng.random() < 0.3:      # an exactly repeated pair: linear dependence
+          xs[-1], errs[-1] = xs[-2].copy(), errs[-2].copy()
+      return {"args": [xs], "kwargs": {"errs": errs if with_errs else None, "space": space}}
+n_cases: 14
+rtol: 1.0e-07
+atol: 1.0e-09
+notes: Without explicit errors, the error of x_k is x_k minus the previous *extrapolated* output, not the previous input,
+  and the first call only stores x. The subspace keeps at most `space` pairs; the constraint sum c_i = 1 enters through
+  the bordered matrix, and near-singular systems use an eigenvalue-thresholded pseudo-inverse.
+solution: |
+  def diis_run(xs, errs=None, space=6):
+      hist_x, hist_e = [], []
+      prev_out = None
+      outputs = []
+      for k, x in enumerate(xs):
+          flat = np.asarray(x, dtype=float).ravel()
+          if errs is not None:
+              err = np.asarray(errs[k], dtype=float).ravel()
+          elif prev_out is None:
+              prev_out = flat
+              outputs.append(np.asarray(x))
+              continue
+          else:
+              err = flat - prev_out
+          hist_x.append(flat)
+          hist_e.append(err)
+          hist_x, hist_e = hist_x[-space:], hist_e[-space:]
+          n = len(hist_x)
+          E = np.array(hist_e)
+          mat = np.zeros((n + 1, n + 1))
+          mat[0, 1:] = mat[1:, 0] = 1.0
+          mat[1:, 1:] = E @ E.T
+          rhs = np.zeros(n + 1)
+          rhs[0] = 1.0
+          evals, evecs = np.linalg.eigh(mat)
+          if np.any(np.abs(evals) < 1e-14):
+              keep = np.abs(evals) > 1e-14
+              coef = evecs[:, keep] @ ((evecs[:, keep].T @ rhs) / evals[keep])
+          else:
+              coef = np.linalg.solve(mat, rhs)
+          new = coef[1:] @ np.array(hist_x)
+          if errs is None:
+              prev_out = new
+          outputs.append(new.reshape(np.shape(x)))
+      return outputs

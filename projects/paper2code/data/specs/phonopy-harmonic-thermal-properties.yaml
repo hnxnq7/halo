@@ -1,0 +1,173 @@
+id: phonopy-harmonic-thermal-properties
+paper:
+  title: First principles phonon calculations in materials science (Togo & Tanaka, 2015), phonopy
+  arxiv_id: '1506.08498'
+  url: https://arxiv.org/abs/1506.08498
+  license: BSD-3-Clause (code)
+  field: physics
+repo:
+  url: https://github.com/phonopy/phonopy
+  commit: 659c1784f1aa53784c797317ee0ea8d086e5aa89
+  path: phonopy/phonon/thermal_properties.py
+  symbol: ThermalProperties._run_py_thermal_properties (+ __init__ masking)
+excerpt: |
+  In the harmonic approximation the thermal properties of a crystal follow from its phonon frequencies sampled on a
+  q-point mesh. Each phonon mode of energy e = h nu (nu in THz, converted to eV with THZ_TO_EV) is an independent
+  quantum oscillator; with x = e / (k_B T), the per-mode Helmholtz free energy, entropy and heat capacity are
+    F = e/2 + k_B T ln(1 - exp(-x)),   S = k_B [x exp(-x) / (1 - exp(-x)) - ln(1 - exp(-x))],
+    C_v = k_B x^2 exp(-x) / (1 - exp(-x))^2,
+  evaluated in forms that cannot overflow at low T. At T = 0, F is the zero-point energy e/2 and S = C_v = 0. In the
+  classical limit F = k_B T ln(x), S = k_B (1 - ln x), C_v = k_B (no zero-point term; at T = 0 all three vanish).
+  Each q-point has an integer weight (its multiplicity in the full mesh); properties per unit cell are the
+  weight-averaged mode sums, sum_q w_q sum_modes (.) / sum_q w_q. Only modes with frequency strictly above a cutoff
+  (default 0; a negative or missing cutoff means 0) enter the sums, so zero and imaginary (negative) modes are
+  skipped. Negative temperatures are dropped from the temperature list. Report F in kJ/mol (eV times EV_TO_KJMOL) and
+  S, C_v in J/K/mol (times EV_TO_KJMOL * 1000), with k_B = KB in eV/K.
+signature: 'def thermal_properties(frequencies, weights, temperatures, cutoff_frequency=None, classical=False):'
+docstring: 'frequencies: (n_q, n_bands) array in THz; weights: (n_q,) integer array; temperatures: 1-D array in K; cutoff_frequency
+  in THz. Use the constants KB, THZ_TO_EV, EV_TO_KJMOL from the prelude. Return the tuple (temperatures kept, free energy
+  kJ/mol, entropy J/K/mol, heat capacity J/K/mol) of 1-D arrays.'
+entry_point: thermal_properties
+prelude: |
+  import numpy as np
+  KB = 1.3806504e-23 / 1.60217733e-19           # Boltzmann constant [eV/K]
+  THZ_TO_EV = 4.13566733e-15 * 1e12             # h * 1 THz [eV]
+  EV_TO_KJMOL = 1.60217733e-19 / 1000 * 6.02214179e23
+reference: |
+  import types
+
+
+  # Wrapper (ours): phonopy's default physical units (phonopy/physical_units.py), from the constants in the prelude.
+  def get_physical_units():
+      return types.SimpleNamespace(KB=KB, THzToEv=THZ_TO_EV, EvTokJmol=EV_TO_KJMOL)
+
+
+  def _run_py_thermal_properties(self) -> None:
+      # Free energy, entropy and heat capacity are computed over the whole
+      # (temperature x mode) grid at once, reusing the precomputed masked
+      # frequencies and weights. The per-mode formulas are inlined here so
+      # free energy / entropy / heat capacity can be evaluated in a single
+      # vectorized pass without a Python loop over temperatures.
+      temps = np.asarray(self._temperatures, dtype="double")
+      freqs = self._masked_freqs
+      weights = self._masked_weights
+      KB = get_physical_units().KB
+      EvTokJmol = get_physical_units().EvTokJmol
+      sumw = np.sum(self._weights)
+
+      fe = np.zeros(len(temps), dtype="double")
+      entropy = np.zeros(len(temps), dtype="double")
+      cv = np.zeros(len(temps), dtype="double")
+
+      # t = 0: free energy is the zero-point energy (quantum) or 0
+      # (classical); entropy and heat capacity vanish.
+      if not self._classical:
+          fe[temps <= 0] = np.dot(freqs / 2, weights)
+
+      # t > 0: evaluate in temperature blocks to bound peak memory (a single
+      # (n_temp, n_mode) array can be large for dense non-symmetric meshes).
+      pos_idx = np.flatnonzero(temps > 0)
+      block = max(1, 4_000_000 // max(1, freqs.size))
+      f = freqs[None, :]
+      for lo in range(0, len(pos_idx), block):
+          idx = pos_idx[lo : lo + block]
+          T = temps[idx][:, None]
+          if self._classical:
+              ln = np.log(f / (KB * T))
+              fe[idx] = (KB * T * ln) @ weights
+              entropy[idx] = (KB - KB * ln) @ weights
+              cv[idx] = KB * weights.sum()
+          else:
+              # exp(-x) underflows to 0 at low temperature; exp(x), cosh
+              # and sinh would overflow and give NaN.
+              x = f / (KB * T)
+              em = np.exp(-x)
+              om = -np.expm1(-x)
+              fe[idx] = (KB * T * np.log(om) + f / 2) @ weights
+              entropy[idx] = (KB * (x * em / om - np.log(om))) @ weights
+              cv[idx] = (KB * x**2 * em / om**2) @ weights
+
+      self._thermal_properties = (
+          self._temperatures,
+          fe / sumw * EvTokJmol,
+          entropy / sumw * EvTokJmol * 1000,
+          cv / sumw * EvTokJmol * 1000,
+      )
+
+
+  # Wrapper (ours): the state ThermalProperties.__init__ and the temperatures setter build from a mesh, with the
+  # mesh frequencies (THz) and q-point weights passed in directly; then the method above.
+  def thermal_properties(frequencies, weights, temperatures, cutoff_frequency=None, classical=False):
+      self = types.SimpleNamespace()
+      self._classical = classical
+      if cutoff_frequency is None or cutoff_frequency < 0:
+          self._cutoff_frequency = 0.0
+      else:
+          self._cutoff_frequency = cutoff_frequency * get_physical_units().THzToEv
+      self._frequencies = (
+          np.array(frequencies, dtype="double", order="C")
+          * get_physical_units().THzToEv
+      )
+      self._weights = np.asarray(weights)
+      cond = self._frequencies > self._cutoff_frequency
+      self._masked_freqs = self._frequencies[cond]
+      weights_per_mode = np.broadcast_to(
+          self._weights[:, None], self._frequencies.shape
+      )
+      self._masked_weights = np.array(weights_per_mode[cond], dtype="double")
+      t_array = np.array(temperatures, dtype="double")
+      self._temperatures = np.array(
+          np.extract(np.invert(t_array < 0), t_array), dtype="double"
+      )
+      _run_py_thermal_properties(self)
+      return self._thermal_properties
+make_inputs: |
+  def make_inputs(rng):
+      nq, nb = int(rng.integers(1, 8)), 3 * int(rng.integers(1, 4))
+      freqs = np.sort(rng.uniform(0.05, 20.0, size=(nq, nb)), axis=1)
+      freqs[0, :3] = [0.0, rng.normal(0, 1e-3), rng.normal(0, 1e-3)]     # acoustic modes at Gamma, tiny of either sign
+      if rng.random() < 0.3:
+          freqs[-1, 0] = -abs(rng.normal(1.0, 0.3))                      # an imaginary mode
+      weights = rng.integers(1, 9, size=nq)
+      temps = np.array([0.0, 1.0, 10.0, 77.0, 300.0, 1000.0, 3000.0])[rng.random(7) < 0.7]
+      if rng.random() < 0.3:
+          temps = np.concatenate([[-10.0], temps])
+      if temps.size == 0:
+          temps = np.array([300.0])
+      cutoff = [None, None, -1.0, 0.5, 3.0][int(rng.integers(0, 5))]
+      return {"args": [freqs, weights, temps], "kwargs": {"cutoff_frequency": cutoff, "classical": bool(rng.random() < 0.3)}}
+n_cases: 14
+rtol: 1.0e-08
+atol: 1.0e-08
+notes: Average over q-points with their integer weights (divide by the total weight, not by the number of q-points). The
+  quantum free energy includes the zero-point term e/2 at every temperature; modes at or below the cutoff (by default zero
+  and imaginary modes) are excluded, and negative temperatures are removed from the output.
+solution: |
+  def thermal_properties(frequencies, weights, temperatures, cutoff_frequency=None, classical=False):
+      energies = np.asarray(frequencies, dtype=float) * THZ_TO_EV
+      w = np.broadcast_to(np.asarray(weights, dtype=float)[:, None], energies.shape)
+      cut = 0.0 if cutoff_frequency is None or cutoff_frequency < 0 else cutoff_frequency * THZ_TO_EV
+      keep = energies > cut
+      e, w_mode = energies[keep], w[keep]
+      total_w = float(np.sum(weights))
+      temps = np.asarray(temperatures, dtype=float)
+      temps = temps[temps >= 0]
+      F, S, C = (np.zeros(temps.size) for _ in range(3))
+      for i, T in enumerate(temps):
+          if T <= 0:
+              F[i] = 0.0 if classical else np.sum(w_mode * e / 2)
+              continue
+          kT = KB * T
+          x = e / kT
+          if classical:
+              F[i] = np.sum(w_mode * kT * np.log(x))
+              S[i] = np.sum(w_mode * KB * (1 - np.log(x)))
+              C[i] = KB * np.sum(w_mode)
+          else:
+              boltz = np.exp(-x)
+              one_minus = -np.expm1(-x)
+              F[i] = np.sum(w_mode * (e / 2 + kT * np.log(one_minus)))
+              S[i] = np.sum(w_mode * KB * (x * boltz / one_minus - np.log(one_minus)))
+              C[i] = np.sum(w_mode * KB * x ** 2 * boltz / one_minus ** 2)
+      scale = EV_TO_KJMOL / total_w
+      return temps, F * scale, S * scale * 1000, C * scale * 1000

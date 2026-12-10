@@ -1,0 +1,465 @@
+id: skbio-chao1-ci
+paper:
+  title: Nonparametric estimation of the number of classes in a population (Chao, 1984); variance and interval rules from
+    the EstimateS manual (Colwell)
+  arxiv_id: ''
+  url: https://www.jstor.org/stable/4615964
+  license: BSD-3-Clause (code)
+  field: ecology
+repo:
+  url: https://github.com/scikit-bio/scikit-bio
+  commit: 8ddaf34acab6e832056b8407981a18cb3f1e49d9
+  path: skbio/diversity/alpha/_chao1.py
+  symbol: chao1, chao1_ci, _chao1_var and helpers
+excerpt: |
+  Chao1 estimates species richness from the abundances of the S_obs observed taxa (nonzero counts), using the numbers of singletons F1
+  (taxa seen once) and doubletons F2 (seen twice). The classic estimate is S_obs + F1^2 / (2 F2); the bias-corrected
+  one, S_obs + F1 (F1 - 1) / (2 (F2 + 1)), is used unless the classic form is requested AND F1 > 0 and F2 > 0.
+  Following the EstimateS manual, the variance depends on the case:
+    F2 = 0 (F1 > 0): F1(F1-1)/2 + F1(2F1-1)^2/4 - F1^4 / (4 Chao1), with Chao1 the full estimate;
+    F1, F2 > 0, classic: F2 (r^2/2 + r^3 + r^4/4) with r = F1/F2;
+    F1, F2 > 0, bias-corrected: F1(F1-1)/(2(F2+1)) + F1(2F1-1)^2/(4(F2+1)^2) + F1^2 F2 (F1-1)^2/(4(F2+1)^4).
+  When F1 > 0 the interval is log-normal around the unseen excess T = Chao1 - S_obs: with
+  K = exp(|z| sqrt(ln(1 + var/T^2))), it is (S_obs + T/K, S_obs + T K), and simply (S_obs, S_obs) if T = 0.
+  With no singletons, use instead, with n the total number of individuals and P = exp(-n / S_obs),
+  lower = max(S_obs, S_obs/(1-P) - z sqrt(S_obs P / (1-P))), upper = S_obs/(1-P) + z sqrt(S_obs P / (1-P)).
+signature: 'def chao1_with_ci(counts, bias_corrected=True, zscore=1.96):'
+docstring: 'counts: 1-D numpy array of non-negative integer abundances, one per taxon (zeros are absent taxa). Return [chao1_estimate,
+  ci_lower, ci_upper] as floats.'
+entry_point: chao1_with_ci
+prelude: |
+  import numpy as np
+reference: |
+  import functools
+
+
+  def _validate_counts(counts, cast_int=False):
+      """Validate and convert input to an acceptable counts vector/matrix type.
+
+      Parameters
+      ----------
+      counts : array_like of shape (n_taxa,) or (n_samples, n_taxa)
+          Vector or matrix of counts.
+      cast_int : bool, optional
+          Whether cast values into integers, if not already. Default is False.
+
+      Returns
+      -------
+      ndarray of shape (n_taxa,) or (n_samples, n_taxa)
+          Valid counts vector or matrix.
+
+      Raises
+      ------
+      ValueError
+          If input array has an invalid data type.
+      ValueError
+          If input array contains negative values.
+
+      Notes
+      -----
+      This function will return the original ``counts`` if it is already a valid counts
+      vector. Otherwise it will return an edited copy that is valid.
+
+      The data type of counts must be any subtype of ``np.integer`` (integers) or
+      ``np.floating`` (floating-point numbers; excluding complex numbers) [1]_.
+
+      References
+      ----------
+      .. [1] https://numpy.org/doc/stable/reference/arrays.scalars.html
+
+      """
+      counts = np.asarray(counts)
+
+      dtype = counts.dtype
+      if np.issubdtype(dtype, np.floating):
+          if cast_int:
+              counts = counts.astype(int)
+      elif not np.issubdtype(dtype, np.integer) and dtype is not np.dtype("bool"):
+          raise ValueError("Counts must be integers or floating-point numbers.")
+
+      # This is more efficient that `(counts < 0).any()`, but a more efficient way is to
+      # iterate by element and exit early on the first negative value.
+      if counts.size > 0 and counts.min() < 0:
+          raise ValueError("Counts cannot contain negative values.")
+
+      return counts
+
+
+  def _validate_counts_vector(counts, cast_int=False):
+      """Validate and convert input to an acceptable counts vector type.
+
+      Parameters
+      ----------
+      counts : array_like of int or float of shape (n_taxa,)
+          Vector of counts.
+      cast_int : bool, optional
+          Whether cast values into integers, if not already. Default is False.
+
+      Returns
+      -------
+      ndarray of int or float of shape (n_taxa,)
+          Valid counts vector.
+
+      Raises
+      ------
+      ValueError
+          If counts has more than 1 dimension.
+
+      """
+      counts = _validate_counts(counts, cast_int=cast_int)
+      if counts.ndim != 1:
+          raise ValueError("`counts` must be a 1-D array (vector).")
+      return counts
+
+
+  def _validate_alpha(empty=None, cast_int=False):
+      """Validate counts vector for an alpha diversity metric.
+
+      Parameters
+      ----------
+      func : callable
+          Function that calculates an alpha diversity metric.
+      empty : any, optional
+          Return this value if set instead of calling the function when an input
+          community is empty (i.e., no taxon, or all taxa have zero counts).
+      cast_int : bool, optional
+          Whether cast values into integers, if not already. Default is False.
+
+      Returns
+      -------
+      callable
+          Decorated function.
+
+      Notes
+      -----
+      This function serves as a decorator for individual functions that calculate
+      alpha diversity metrics. The first positional argument of a decorated
+      function must be a 1-D vector of counts/abundances of taxa in a community.
+      Additional arguments may follow.
+
+      """
+
+      def decorator(func):
+          @functools.wraps(func)
+          def wrapper(counts, *args, **kwargs):
+              counts = _validate_counts_vector(counts, cast_int)
+
+              # drop zero values, as these represent taxa that are absent from
+              # the community
+              if not (nonzero := counts != 0).all():
+                  counts = counts[nonzero]
+
+              # return a value if community is empty (after dropping zeros)
+              if empty is not None and counts.size == 0:
+                  return empty
+
+              # call function to calculate alpha diversity metric
+              return func(counts, *args, **kwargs)
+
+          return wrapper
+
+      return decorator
+
+
+  @_validate_alpha()
+  def osd(counts):
+      """Calculate observed taxa, singletons, and doubletons.
+
+      Parameters
+      ----------
+      counts : 1-D array_like, int
+          Vector of counts.
+
+      Returns
+      -------
+      osd : tuple
+          Numbers of observed taxa, singletons, and doubletons.
+
+      See Also
+      --------
+      sobs
+      singles
+      doubles
+
+      Notes
+      -----
+      This is a convenience function used by many of the other measures that rely
+      on these three measures.
+
+      """
+      return counts.size, (counts == 1).sum(), (counts == 2).sum()
+
+
+  def chao1(counts, bias_corrected=True):
+      r"""Calculate Chao1 richness estimator.
+
+      Uses the bias-corrected version unless ``bias_corrected`` is ``False``
+      *and* there are both singletons and doubletons.
+
+      Parameters
+      ----------
+      counts : 1-D array_like, int
+          Vector of counts.
+      bias_corrected : bool, optional
+          Indicates whether or not to use the bias-corrected version of the
+          equation. If ``False`` *and* there are both singletons and doubletons,
+          the uncorrected version will be used. The biased-corrected version will
+          be used otherwise.
+
+      Returns
+      -------
+      double
+          Computed Chao1 richness estimator.
+
+      See Also
+      --------
+      chao1_ci
+
+      Notes
+      -----
+      The uncorrected version is based on Equation 6 in [1]_:
+
+      .. math::
+
+         chao1=S_{obs}+\frac{F_1^2}{2F_2}
+
+      where :math:`F_1` and :math:`F_2` are the count of singletons and
+      doubletons, respectively.
+
+      The bias-corrected version is defined as:
+
+      .. math::
+
+         chao1=S_{obs}+\frac{F_1(F_1-1)}{2(F_2+1)}
+
+      References
+      ----------
+      .. [1] Chao, A. 1984. Non-parametric estimation of the number of classes in
+         a population. Scandinavian Journal of Statistics 11, 265-270.
+
+      """
+      counts = _validate_counts_vector(counts)
+      o, s, d = osd(counts)
+
+      if not bias_corrected and s and d:
+          return o + s**2 / (d * 2)
+      else:
+          return o + s * (s - 1) / (2 * (d + 1))
+
+
+  def chao1_ci(counts, bias_corrected=True, zscore=1.96):
+      """Calculate Chao1 confidence interval.
+
+      Parameters
+      ----------
+      counts : 1-D array_like, int
+          Vector of counts.
+      bias_corrected : bool, optional
+          Indicates whether or not to use the bias-corrected version of the
+          equation. If ``False`` *and* there are both singletons and doubletons,
+          the uncorrected version will be used. The biased-corrected version will
+          be used otherwise.
+      zscore : scalar, optional
+          Score to use for confidence. Default of 1.96 is for a 95% confidence
+          interval.
+
+      Returns
+      -------
+      tuple
+          Chao1 confidence interval as ``(lower_bound, upper_bound)``.
+
+      .. versionchanged:: 0.7.5
+          Replaced factor 0.24 with 0.25 in the calculation of uncorrected CI to match
+          scientific literature.
+
+      See Also
+      --------
+      chao1
+
+      Notes
+      -----
+      The implementation here is based on the equations in the EstimateS manual
+      [1]_. Different equations are employed to calculate the Chao1 variance and
+      confidence interval depending on `bias_corrected` and the presence/absence
+      of singletons and/or doubletons.
+
+      Specifically, the following EstimateS equations are used:
+
+      1. No singletons, Equation 14.
+      2. Singletons but no doubletons, Equations 7, 13.
+      3. Singletons and doubletons, ``bias_corrected=True``, Equations 6, 13.
+      4. Singletons and doubletons, ``bias_corrected=False``, Equations 5, 13.
+
+      References
+      ----------
+      .. [1] http://viceroy.eeb.uconn.edu/estimates/
+
+      """
+      counts = _validate_counts_vector(counts)
+      o, s, d = osd(counts)
+      if s:
+          chao = chao1(counts, bias_corrected)
+          chaovar = _chao1_var(counts, bias_corrected)
+          return _chao_confidence_with_singletons(chao, o, chaovar, zscore)
+      else:
+          n = counts.sum()
+          return _chao_confidence_no_singletons(n, o, zscore)
+
+
+  def _chao1_var(counts, bias_corrected=True):
+      """Calculate Chao1 variance using decision rules in EstimateS."""
+      o, s, d = osd(counts)
+      if not d:
+          c = chao1(counts, bias_corrected)
+          return _chao1_var_no_doubletons(s, c)
+      if not s:
+          n = counts.sum()
+          return _chao1_var_no_singletons(n, o)
+      if bias_corrected:
+          return _chao1_var_bias_corrected(s, d)
+      else:
+          return _chao1_var_uncorrected(s, d)
+
+
+  def _chao1_var_uncorrected(singles, doubles):
+      """Calculate Chao1 variance without correction.
+
+      From EstimateS manual, equation 5.
+
+      """
+      r = singles / doubles
+      return doubles * (0.5 * r**2 + r**3 + 0.25 * r**4)
+
+
+  def _chao1_var_bias_corrected(s, d):
+      """Calculate Chao1 variance with bias correction.
+
+      `s` is the number of singletons and `d` is the number of doubletons.
+
+      From EstimateS manual, equation 6.
+
+      """
+      return (
+          s * (s - 1) / (2 * (d + 1))
+          + (s * (2 * s - 1) ** 2) / (4 * (d + 1) ** 2)
+          + (s**2 * d * (s - 1) ** 2) / (4 * (d + 1) ** 4)
+      )
+
+
+  def _chao1_var_no_doubletons(s, chao1):
+      """Calculate Chao1 variance in absence of doubletons.
+
+      From EstimateS manual, equation 7.
+
+      `s` is the number of singletons, and `chao1` is the estimate of the mean of
+      Chao1 from the same dataset.
+
+      """
+      return s * (s - 1) / 2 + s * (2 * s - 1) ** 2 / 4 - s**4 / (4 * chao1)
+
+
+  def _chao1_var_no_singletons(n, o):
+      """Calculate Chao1 variance in absence of singletons.
+
+      `n` is the number of individuals and `o` is the number of observed species.
+
+      From EstimateS manual, equation 8.
+
+      """
+      return o * np.exp(-n / o) * (1 - np.exp(-n / o))
+
+
+  def _chao_confidence_with_singletons(chao, observed, var_chao, zscore=1.96):
+      """Calculate confidence bounds for Chao1 or Chao2.
+
+      Uses Eq. 13 of EstimateS manual.
+
+      `zscore` is the score to use for confidence. The default of 1.96 is for 95%
+      confidence.
+
+      """
+      T = chao - observed
+      # if no diff between chao and observed, CI is just point estimate of
+      # observed
+      if T == 0:
+          return observed, observed
+      K = np.exp(abs(zscore) * np.sqrt(np.log(1 + (var_chao / T**2))))
+      return observed + T / K, observed + T * K
+
+
+  def _chao_confidence_no_singletons(n, s, zscore=1.96):
+      """Calculate confidence bounds for Chao1/Chao2 in absence of singletons.
+
+      Uses Eq. 14 of EstimateS manual.
+
+      `n` is the number of individuals and `s` is the number of observed taxa.
+
+      """
+      P = np.exp(-n / s)
+      return (
+          max(s, s / (1 - P) - zscore * np.sqrt((s * P / (1 - P)))),
+          s / (1 - P) + zscore * np.sqrt(s * P / (1 - P)),
+      )
+
+
+  # Wrapper (ours): the point estimate and its confidence interval in one call.
+  def chao1_with_ci(counts, bias_corrected=True, zscore=1.96):
+      lower, upper = chao1_ci(counts, bias_corrected, zscore)
+      return [float(chao1(counts, bias_corrected)), float(lower), float(upper)]
+make_inputs: |
+  def make_inputs(rng):
+      kind = int(rng.integers(0, 5))
+      n_taxa = int(rng.integers(1, 40))
+      if kind == 0:          # typical sample: many rare taxa
+          counts = rng.geometric(float(rng.uniform(0.15, 0.6)), size=n_taxa)
+      elif kind == 1:        # no singletons
+          counts = rng.geometric(0.4, size=n_taxa) + 1
+      elif kind == 2:        # singletons but no doubletons
+          counts = rng.geometric(0.3, size=n_taxa) + 2
+          counts[: int(rng.integers(1, n_taxa + 1))] = 1
+      elif kind == 3:        # one singleton: zero unseen excess in the bias-corrected form
+          counts = rng.geometric(0.3, size=n_taxa) + 1
+          counts[0] = 1
+      else:                  # abundant community
+          counts = rng.poisson(float(rng.uniform(1, 30)), size=n_taxa) + 1
+      if rng.random() < 0.3:     # absent taxa listed with zero counts
+          counts = np.concatenate([counts, np.zeros(int(rng.integers(1, 5)), dtype=counts.dtype)])
+          rng.shuffle(counts)
+      return {"args": [counts.astype(np.int64)],
+              "kwargs": {"bias_corrected": bool(rng.random() < 0.5), "zscore": float(rng.choice([1.96, 1.645, 2.576]))}}
+n_cases: 16
+rtol: 1.0e-09
+atol: 1.0e-09
+notes: The bias-corrected estimate is used whenever F1 or F2 is zero, even if the classic form was requested. Without doubletons
+  the variance's last term divides by the full Chao1 estimate; without singletons the interval uses the separate exponential
+  formula with the total count n and a lower bound floored at S_obs.
+solution: |
+  def chao1_with_ci(counts, bias_corrected=True, zscore=1.96):
+      counts = np.asarray(counts)
+      n_obs = int(np.sum(counts > 0))      # taxa with zero counts are absent
+      f1 = int(np.sum(counts == 1))
+      f2 = int(np.sum(counts == 2))
+      use_classic = (not bias_corrected) and f1 > 0 and f2 > 0
+      if use_classic:
+          est = n_obs + f1 ** 2 / (2 * f2)
+      else:
+          est = n_obs + f1 * (f1 - 1) / (2 * (f2 + 1))
+      if f1 == 0:
+          total = float(counts.sum())
+          p0 = np.exp(-total / n_obs)
+          centre = n_obs / (1 - p0)
+          half = zscore * np.sqrt(n_obs * p0 / (1 - p0))
+          return [float(est), float(max(n_obs, centre - half)), float(centre + half)]
+      if f2 == 0:
+          var = f1 * (f1 - 1) / 2 + f1 * (2 * f1 - 1) ** 2 / 4 - f1 ** 4 / (4 * est)
+      elif use_classic:
+          ratio = f1 / f2
+          var = f2 * (ratio ** 2 / 2 + ratio ** 3 + ratio ** 4 / 4)
+      else:
+          var = (f1 * (f1 - 1) / (2 * (f2 + 1)) + f1 * (2 * f1 - 1) ** 2 / (4 * (f2 + 1) ** 2)
+                 + f1 ** 2 * f2 * (f1 - 1) ** 2 / (4 * (f2 + 1) ** 4))
+      unseen = est - n_obs
+      if unseen == 0:
+          return [float(est), float(n_obs), float(n_obs)]
+      k = np.exp(abs(zscore) * np.sqrt(np.log(1 + var / unseen ** 2)))
+      return [float(est), float(n_obs + unseen / k), float(n_obs + unseen * k)]

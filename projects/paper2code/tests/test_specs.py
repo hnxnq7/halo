@@ -387,6 +387,223 @@ def next_step(error_estimate, y0, y1, last_step, rtol, atol, safety=0.9, ifactor
     factor = min(ifactor, max(safety / float(r) ** (1.0 / order), dfactor))
     return r, last_step * factor
 """,
+    # Uses the classical time offset tau (no weighted-mean correction of S2, C2) with a floating mean, so sine and cosine terms are not decoupled.
+    "astropy-lombscargle-floating-mean": """
+def lombscargle_slow(t, y, dy, frequency, normalization="standard", fit_mean=True, center_data=True):
+    t = np.asarray(t, dtype=float)
+    y = np.asarray(y, dtype=float)
+    dy = np.ones_like(t) if dy is None else np.asarray(dy, dtype=float)
+    w = dy ** -2.0
+    w = w / w.sum()
+    if fit_mean or center_data:
+        y = y - np.dot(w, y)
+    out = []
+    for f in np.ravel(frequency):
+        om = 2 * np.pi * f
+        # classical time offset, without the floating-mean correction of S2 and C2
+        tau = 0.5 * np.arctan2(np.dot(w, np.sin(2 * om * t)), np.dot(w, np.cos(2 * om * t)))
+        s, c = np.sin(om * t - tau), np.cos(om * t - tau)
+        Y = np.dot(w, y)
+        yc, ys = np.dot(w * y, c), np.dot(w * y, s)
+        cc, ss = np.dot(w, c * c), np.dot(w, s * s)
+        if fit_mean:
+            C, S = np.dot(w, c), np.dot(w, s)
+            yc, ys, cc, ss = yc - Y * C, ys - Y * S, cc - C * C, ss - S * S
+        out.append(yc ** 2 / cc + ys ** 2 / ss)
+    p = np.array(out)
+    yy = np.dot(w, y * y)
+    if normalization == "standard":
+        return p / yy
+    if normalization == "model":
+        return p / (yy - p)
+    if normalization == "log":
+        return -np.log(1 - p / yy)
+    return p * 0.5 * (dy ** -2.0).sum()
+""",
+    # Uses the day length of the 15th of each month instead of the mean day length over all days of the month.
+    "climate-indices-thornthwaite-pet": """
+def eto_thornthwaite(monthly_temps_celsius, latitude_degrees, data_start_year):
+    temps = np.asarray(monthly_temps_celsius, dtype=float)
+    n = temps.size
+    years = -(-n // 12)
+    grid = np.full(years * 12, np.nan)
+    grid[:n] = np.maximum(temps, 0.0)
+    grid = grid.reshape(years, 12)
+    heat = np.sum((np.nanmean(grid, axis=0) / 5.0) ** 1.514)
+    expo = 6.75e-7 * heat ** 3 - 7.71e-5 * heat ** 2 + 1.792e-2 * heat + 0.49239
+    lat = np.deg2rad(float(latitude_degrees))
+    out = np.empty_like(grid)
+    for y in range(years):
+        yr = data_start_year + y
+        leap = yr % 4 == 0 and (yr % 100 != 0 or yr % 400 == 0)
+        days = np.array([31, 29 if leap else 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31], float)
+        mid = np.cumsum(days) - days + 15          # day length on the 15th of each month only
+        decl = 0.409 * np.sin(2 * np.pi / 365.0 * mid - 1.39)
+        L = 24.0 / np.pi * np.arccos(np.clip(-np.tan(lat) * np.tan(decl), -1.0, 1.0))
+        with np.errstate(divide="ignore", invalid="ignore"):
+            out[y] = 16.0 * (L / 12.0) * (days / 30.0) * (10.0 * grid[y] / heat) ** expo
+    return out.ravel()[:n]
+""",
+    # Normalizes by the number of intervals N instead of the number of adjacent pairs N-1.
+    "elephant-lvr": """
+def lvr(time_intervals, R=5.0, with_nan=False):
+    isi = np.asarray(time_intervals, dtype=float)
+    if isi.size < 2:
+        if with_nan:
+            return np.nan
+        raise ValueError("need at least two intervals")
+    s = isi[:-1] + isi[1:]
+    terms = (1.0 - 4.0 * isi[:-1] * isi[1:] / s ** 2) * (1.0 + 4.0 * R / s)
+    return float(3.0 * np.sum(terms) / isi.size)
+""",
+    # Drops the spline's constant term c0 and its sum-to-zero constraint, solving (G + lambda I) c = V directly.
+    "mne-csd-spherical-spline": """
+def csd_transform(pos, sphere, lambda2=1e-5, stiffness=4, n_legendre_terms=50):
+    sphere = np.asarray(sphere, dtype=float)
+    unit = np.asarray(pos, dtype=float) - sphere[:3]
+    unit = unit / np.linalg.norm(unit, axis=1, keepdims=True)
+    cosang = np.clip(unit @ unit.T, -1.0, 1.0)
+    k = np.arange(1, n_legendre_terms + 1, dtype=float)
+    base = (2 * k + 1) / (4 * np.pi)
+    G = legval(cosang, np.r_[0.0, base / (k * (k + 1)) ** stiffness])
+    H = legval(cosang, np.r_[0.0, base / (k * (k + 1)) ** (stiffness - 1)])
+    n = len(G)
+    C = np.linalg.solve(G + lambda2 * np.eye(n), np.eye(n) - 1.0 / n)
+    return H @ C / sphere[3] ** 2
+""",
+    # Divides the weighted mode sums by the number of q-points instead of the total q-point weight.
+    "phonopy-harmonic-thermal-properties": """
+def thermal_properties(frequencies, weights, temperatures, cutoff_frequency=None, classical=False):
+    energies = np.asarray(frequencies, dtype=float) * THZ_TO_EV
+    w = np.broadcast_to(np.asarray(weights, dtype=float)[:, None], energies.shape)
+    cut = 0.0 if cutoff_frequency is None or cutoff_frequency < 0 else cutoff_frequency * THZ_TO_EV
+    keep = energies > cut
+    e, w_mode = energies[keep], w[keep]
+    nq = energies.shape[0]
+    temps = np.asarray(temperatures, dtype=float)
+    temps = temps[temps >= 0]
+    F, S, C = (np.zeros(temps.size) for _ in range(3))
+    for i, T in enumerate(temps):
+        if T <= 0:
+            F[i] = 0.0 if classical else np.sum(w_mode * e / 2)
+            continue
+        kT = KB * T
+        x = e / kT
+        if classical:
+            F[i] = np.sum(w_mode * kT * np.log(x))
+            S[i] = np.sum(w_mode * KB * (1 - np.log(x)))
+            C[i] = KB * np.sum(w_mode)
+        else:
+            om = -np.expm1(-x)
+            F[i] = np.sum(w_mode * (e / 2 + kT * np.log(om)))
+            S[i] = np.sum(w_mode * KB * (x * np.exp(-x) / om - np.log(om)))
+            C[i] = np.sum(w_mode * KB * x ** 2 * np.exp(-x) / om ** 2)
+    scale = EV_TO_KJMOL / nq
+    return temps, F * scale, S * scale * 1000, C * scale * 1000
+""",
+    # Drops M = ln(T_F/T_R) from the Fermi functions, which is only right when the forward and reverse sample counts are equal.
+    "pymbar-bar": """
+def bar_estimate(w_F, w_R, uncertainty_method="BAR"):
+    wf, wr = np.asarray(w_F, float), np.asarray(w_R, float)
+    nf, nr = wf.size, wr.size
+
+    def balance(df):
+        return logsumexp(-np.logaddexp(0.0, wf - df)) - logsumexp(-np.logaddexp(0.0, wr + df))
+
+    df = brentq(balance, -100.0, 100.0, xtol=1e-15, rtol=1e-15, maxiter=500)
+    ff = np.exp(-np.logaddexp(0.0, wf - df))
+    fr = np.exp(-np.logaddexp(0.0, wr + df))
+    a_f, a_f2, a_r, a_r2 = ff.mean(), (ff ** 2).mean(), fr.mean(), (fr ** 2).mean()
+    nrat = (nf + nr) / (nf * nr)
+    if uncertainty_method == "BAR":
+        var = a_f2 / a_f ** 2 / nf + a_r2 / a_r ** 2 / nr - nrat
+    else:
+        var = 1.0 / ((a_f - a_f2) * nf + (a_r - a_r2) * nr) - nrat
+    return np.array([df, np.sqrt(var)])
+""",
+    # Without explicit errors, takes the error as the difference from the previous input vector instead of the previous DIIS output.
+    "pyscf-diis": """
+def diis_run(xs, errs=None, space=6):
+    hist_x, hist_e, outputs = [], [], []
+    for k, x in enumerate(xs):
+        flat = np.asarray(x, dtype=float).ravel()
+        if errs is not None:
+            err = np.asarray(errs[k], dtype=float).ravel()
+        elif k == 0:
+            outputs.append(np.asarray(x))
+            continue
+        else:
+            err = flat - np.asarray(xs[k - 1], dtype=float).ravel()
+        hist_x.append(flat)
+        hist_e.append(err)
+        hist_x, hist_e = hist_x[-space:], hist_e[-space:]
+        n = len(hist_x)
+        E = np.array(hist_e)
+        mat = np.zeros((n + 1, n + 1))
+        mat[0, 1:] = mat[1:, 0] = 1.0
+        mat[1:, 1:] = E @ E.T
+        rhs = np.zeros(n + 1)
+        rhs[0] = 1.0
+        coef = np.linalg.pinv(mat, rcond=1e-14) @ rhs
+        outputs.append((coef[1:] @ np.array(hist_x)).reshape(np.shape(x)))
+    return outputs
+""",
+    # With an intercept on the extreme-quantile subset, divides the sums by the total number of cells instead of the number of selected cells.
+    "scvelo-steady-state-gamma": """
+def steady_state_fit(s, u, percentile=None, fit_intercept=False, positive_intercept=True, constrain_ratio=None):
+    s, u = np.asarray(s, dtype=float), np.asarray(u, dtype=float)
+    n_cells, n_genes = s.shape
+    low, high = (-np.inf, np.inf) if constrain_ratio is None else (
+        (-np.inf, constrain_ratio[0]) if len(constrain_ratio) == 1 else constrain_ratio)
+    if not fit_intercept and isinstance(percentile, (list, tuple)):
+        percentile = percentile[1]
+    offsets, gammas = np.zeros(n_genes), np.zeros(n_genes)
+    for g in range(n_genes):
+        x, y = s[:, g], u[:, g]
+        if percentile is not None:
+            score = x / max(x.max(), 1e-3) + y / max(y.max(), 1e-3)
+            if isinstance(percentile, (list, tuple)):
+                lo_b, hi_b = np.percentile(score, percentile)
+                pick = (score <= lo_b) | (score >= hi_b)
+            else:
+                pick = score >= np.percentile(score, percentile)
+            x, y = x[pick], y[pick]
+        with np.errstate(divide="ignore", invalid="ignore"):
+            if fit_intercept:
+                m = n_cells                       # all cells, not the selected ones
+                mx, my = x.sum() / m, y.sum() / m
+                gamma = (np.dot(x, y) / m - mx * my) / (np.dot(x, x) / m - mx ** 2)
+                offset = my - gamma * mx
+                if positive_intercept and offset < 0:
+                    gamma, offset = np.dot(x, y) / np.dot(x, x), 0.0
+            else:
+                gamma, offset = np.dot(x, y) / np.dot(x, x), 0.0
+        gammas[g] = 0.0 if np.isnan(gamma) else gamma
+        offsets[g] = 0.0 if np.isnan(offset) else offset
+    return [offsets, np.clip(gammas, low, high)]
+""",
+    # Treats the no-singleton case like any other (log-normal interval around a zero excess) instead of using the separate no-singleton interval, so it returns (S_obs, S_obs).
+    "skbio-chao1-ci": """
+def chao1_with_ci(counts, bias_corrected=True, zscore=1.96):
+    counts = np.asarray(counts)
+    o, s, d = int(np.sum(counts > 0)), int(np.sum(counts == 1)), int(np.sum(counts == 2))
+    if not bias_corrected and s and d:
+        est = o + s ** 2 / (2 * d)
+        r = s / d
+        var = d * (r ** 2 / 2 + r ** 3 + r ** 4 / 4)
+    else:
+        est = o + s * (s - 1) / (2 * (d + 1))
+        if s and not d:
+            var = s * (s - 1) / 2 + s * (2 * s - 1) ** 2 / 4 - s ** 4 / (4 * est)
+        else:
+            var = (s * (s - 1) / (2 * (d + 1)) + s * (2 * s - 1) ** 2 / (4 * (d + 1) ** 2)
+                   + s ** 2 * d * (s - 1) ** 2 / (4 * (d + 1) ** 4))
+    T = est - o
+    if T == 0:
+        return [float(est), float(o), float(o)]
+    K = np.exp(abs(zscore) * np.sqrt(np.log(1 + var / T ** 2)))
+    return [float(est), float(o + T / K), float(o + T * K)]
+""",
 }
 
 

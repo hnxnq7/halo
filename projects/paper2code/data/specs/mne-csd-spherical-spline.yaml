@@ -1,0 +1,156 @@
+id: mne-csd-spherical-spline
+paper:
+  title: Spherical splines for scalp potential and current density mapping (Perrin, Pernier, Bertrand & Echallier, 1989)
+  arxiv_id: ''
+  url: https://doi.org/10.1016/0013-4694(89)90180-6
+  license: BSD-3-Clause (code)
+  field: neuroscience
+repo:
+  url: https://github.com/mne-tools/mne-python
+  commit: b7934b5a7c1a4eb6997614b9a5b77b09e558dc77
+  path: mne/preprocessing/_csd.py
+  symbol: compute_current_source_density (_prepare_G, _compute_csd); mne/channels/interpolation.py _calc_g, _calc_h
+excerpt: |
+  The scalp current source density (surface Laplacian) of EEG is estimated with spherical splines. Project the n
+  electrode positions onto a sphere (centre c, radius r): u_i = (p_i - c) / |p_i - c|, and let x_ij = u_i . u_j
+  (clipped to [-1, 1]). With spline order (stiffness) m and Legendre polynomials P_k, truncated at K terms,
+    g(x) = 1/(4 pi) sum_{k=1}^{K} (2k + 1) / (k^m (k + 1)^m) P_k(x),
+    h(x) = 1/(4 pi) sum_{k=1}^{K} (2k + 1) / (k^(m-1) (k + 1)^(m-1)) P_k(x)    (no k = 0 term in either).
+  The potential is interpolated as V(u) = c0 + sum_j c_j g(u . u_j). For measured potentials V (one column per
+  sample) solve the smoothed system (G + lambda I) c + c0 1 = V with the constraint 1^T c = 0, where G_ij = g(x_ij):
+  with Gi = (G + lambda I)^-1, c0 = 1^T Gi V / (1^T Gi 1) and c = Gi (V - c0 1). The data are average-referenced
+  first, which does not change c. The CSD at electrode i is (1/r^2) sum_j h(x_ij) c_j (no minus sign here).
+  Because everything is linear in V, the method is summarized by the n x n matrix T with CSD = T @ V.
+signature: 'def csd_transform(pos, sphere, lambda2=1e-5, stiffness=4, n_legendre_terms=50):'
+docstring: 'pos: (n, 3) array of electrode positions; sphere: (x, y, z, radius). Return the (n, n) numpy array T such that
+  the CSD of data V (n_channels x n_samples) is T @ V.'
+entry_point: csd_transform
+prelude: |
+  import numpy as np
+  from numpy.polynomial.legendre import legval
+reference: |
+  def _calc_h(cosang, stiffness=4, n_legendre_terms=50):
+      """Calculate spherical spline h function between points on a sphere.
+
+      Parameters
+      ----------
+      cosang : array-like | float
+          cosine of angles between pairs of points on a spherical surface. This
+          is equivalent to the dot product of unit vectors.
+      stiffness : float
+          stiffnes of the spline. Also referred to as ``m``.
+      n_legendre_terms : int
+          number of Legendre terms to evaluate.
+      """
+      factors = [
+          (2 * n + 1) / (n ** (stiffness - 1) * (n + 1) ** (stiffness - 1) * 4 * np.pi)
+          for n in range(1, n_legendre_terms + 1)
+      ]
+      return legval(cosang, [0] + factors)
+
+
+  def _calc_g(cosang, stiffness=4, n_legendre_terms=50):
+      """Calculate spherical spline g function between points on a sphere.
+
+      Parameters
+      ----------
+      cosang : array-like of float, shape(n_channels, n_channels)
+          cosine of angles between pairs of points on a spherical surface. This
+          is equivalent to the dot product of unit vectors.
+      stiffness : float
+          stiffness of the spline.
+      n_legendre_terms : int
+          number of Legendre terms to evaluate.
+
+      Returns
+      -------
+      G : np.ndrarray of float, shape(n_channels, n_channels)
+          The G matrix.
+      """
+      factors = [
+          (2 * n + 1) / (n**stiffness * (n + 1) ** stiffness * 4 * np.pi)
+          for n in range(1, n_legendre_terms + 1)
+      ]
+      return legval(cosang, [0] + factors)
+
+
+  def _prepare_G(G, lambda2):
+      G.flat[:: len(G) + 1] += lambda2
+      # compute the CSD
+      Gi = np.linalg.inv(G)
+
+      TC = Gi.sum(0)
+      sgi = np.sum(TC)  # compute sum total
+
+      return Gi, TC, sgi
+
+
+  def _compute_csd(G_precomputed, H, radius):
+      """Compute the CSD."""
+      n_channels = H.shape[0]
+      data = np.eye(n_channels)
+      mu = data.mean(0)
+      Z = data - mu
+
+      Gi, TC, sgi = G_precomputed
+
+      Cp2 = np.dot(Gi, Z)
+      c02 = np.sum(Cp2, axis=0) / sgi
+      C2 = Cp2 - np.dot(TC[:, np.newaxis], c02[np.newaxis, :])
+      X = np.dot(C2.T, H).T / radius**2
+      return X
+
+
+  # Wrapper (ours): the lines of compute_current_source_density that build the transform, with the sensor
+  # positions and the sphere passed in instead of read from an MNE Info.
+  def csd_transform(pos, sphere, lambda2=1e-5, stiffness=4, n_legendre_terms=50):
+      x, y, z, radius = np.array(sphere, float)
+      pos = np.array(pos, float)
+      pos -= (x, y, z)
+      # Project onto a unit sphere to compute the cosine similarity:
+      pos /= np.linalg.norm(pos, axis=1, keepdims=True)
+      cos_dist = np.clip(np.dot(pos, pos.T), -1, 1)
+      G = _calc_g(cos_dist, stiffness=stiffness, n_legendre_terms=n_legendre_terms)
+      H = _calc_h(cos_dist, stiffness=stiffness, n_legendre_terms=n_legendre_terms)
+      G_precomputed = _prepare_G(G, lambda2)
+      trans_csd = _compute_csd(G_precomputed=G_precomputed, H=H, radius=radius)
+      return trans_csd
+make_inputs: |
+  def make_inputs(rng):
+      n = int(rng.integers(3, 20))
+      radius = float(rng.choice([0.085, 0.095, 1.0]))
+      center = rng.normal(0, 0.01, size=3) * radius
+      theta = rng.uniform(0, 0.6 * np.pi, size=n)       # scalp-like cap, not the whole sphere
+      phi = rng.uniform(0, 2 * np.pi, size=n)
+      u = np.stack([np.sin(theta) * np.cos(phi), np.sin(theta) * np.sin(phi), np.cos(theta)], axis=1)
+      pos = center + u * radius * (1 + rng.normal(0, 0.02, size=(n, 1)))   # off the sphere: positions get projected
+      kw = {"lambda2": float(rng.choice([1e-5, 1e-4, 1e-2])), "stiffness": int(rng.choice([2, 3, 4, 5])),
+            "n_legendre_terms": int(rng.choice([7, 20, 50]))}
+      return {"args": [pos, np.array([*center, radius])], "kwargs": kw}
+n_cases: 12
+rtol: 1.0e-06
+atol: 1.0e-06
+notes: The Legendre series start at k = 1, and h uses exponent m - 1 where g uses m. lambda is added to the diagonal of
+  G before inverting, the constant c0 comes from the sum-to-zero constraint on c, and the result is divided by the squared
+  head radius after projecting electrodes onto the unit sphere around the given centre.
+solution: |
+  def csd_transform(pos, sphere, lambda2=1e-5, stiffness=4, n_legendre_terms=50):
+      sphere = np.asarray(sphere, dtype=float)
+      centre, radius = sphere[:3], sphere[3]
+      unit = np.asarray(pos, dtype=float) - centre
+      unit = unit / np.sqrt((unit ** 2).sum(axis=1))[:, None]
+      cosang = np.clip(unit @ unit.T, -1.0, 1.0)
+      k = np.arange(1, n_legendre_terms + 1, dtype=float)
+      base = (2 * k + 1) / (4 * np.pi)
+      g_coef = np.concatenate([[0.0], base / (k * (k + 1)) ** stiffness])
+      h_coef = np.concatenate([[0.0], base / (k * (k + 1)) ** (stiffness - 1)])
+      G = legval(cosang, g_coef)
+      H = legval(cosang, h_coef)
+      n = len(G)
+      Ginv = np.linalg.inv(G + lambda2 * np.eye(n))
+      ones = np.ones(n)
+      V = np.eye(n) - 1.0 / n                      # average-referenced identity: one column per channel
+      Gi1 = Ginv @ ones
+      c0 = (ones @ Ginv @ V) / (ones @ Gi1)
+      C = Ginv @ V - np.outer(Gi1, c0)
+      return H @ C / radius ** 2
