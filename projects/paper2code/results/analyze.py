@@ -15,9 +15,9 @@ from pathlib import Path
 EVALS = Path(__file__).resolve().parent / "evals"
 
 
-def load(name: str) -> dict[str, list[dict]]:
+def load(name: str, split: str = "eval") -> dict[str, list[dict]]:
     by_item = collections.defaultdict(list)
-    files = sorted(EVALS.glob(f"{name}-eval-seed*.jsonl"))
+    files = sorted(EVALS.glob(f"{name}-{split}-seed*.jsonl"))
     if not files:
         raise SystemExit(f"no results for {name} in {EVALS}")
     for path in files:
@@ -33,8 +33,9 @@ def main() -> None:
     ap.add_argument("--base", default="inkling-2-mini-base")
     ap.add_argument("--model", default="sft-rft2")
     ap.add_argument("--bootstrap", type=int, default=10000)
+    ap.add_argument("--split", choices=["eval", "test"], default="eval")
     args = ap.parse_args()
-    base, model = load(args.base), load(args.model)
+    base, model = load(args.base, args.split), load(args.model, args.split)
     items = sorted(base)
     seeds = len(base[items[0]])
 

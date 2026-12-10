@@ -169,5 +169,55 @@
     }
   },
   "note_on_selection": "These 20 items were used to choose among the runs above, so they serve as a development set; the reported test number comes from a separate set frozen before scoring.",
-  "final_model_choice": "sft-mix1, chosen on the dev set (data/eval_specs) on 2026-12-10 before any model was scored on the frozen test split (data/test_specs, commit 534814a)"
+  "final_model_choice": "sft-mix1, chosen on the dev set (data/eval_specs) on 2026-12-10 before any model was scored on the frozen test split (data/test_specs, commit 534814a)",
+  "test": {
+    "split": "data/test_specs (18 items from 9 papers posted after Nov 21, frozen at commit 534814a before any scoring; each model scored once)",
+    "conditions": "same as the dev set: vLLM halo:vllm-0.34.0rc1.dev1133 on 1x H200, temperature 0.6, max_tokens 8192; seeds 0-7",
+    "runs": {
+      "inkling-2-mini-base": {
+        "passed": [
+          7,
+          11,
+          7,
+          9,
+          9,
+          8,
+          8,
+          9
+        ],
+        "mean_passed": 8.5,
+        "mean_test_frac": 0.473
+      },
+      "sft-rft2": {
+        "passed": [
+          8,
+          10,
+          9,
+          8,
+          8,
+          8,
+          10,
+          8
+        ],
+        "mean_passed": 8.625,
+        "mean_test_frac": 0.484,
+        "note": "vs base: +0.12 items per seed, 95% interval -0.50 to +0.88"
+      },
+      "sft-mix1": {
+        "passed": [
+          10,
+          10,
+          8,
+          11,
+          9,
+          8,
+          10,
+          11
+        ],
+        "mean_passed": 9.625,
+        "mean_test_frac": 0.542,
+        "note": "vs base: +1.12 items per seed, 95% paired-bootstrap interval +0.00 to +2.50 (7 items up, 3 down); vs sft-rft2: +1.00, interval -0.12 to +2.38. 58 of the base's 144 answers and 56 of sft-mix1's never leave the reasoning channel within 8192 tokens, mostly on six items that no model passes"
+      }
+    }
+  }
 }
