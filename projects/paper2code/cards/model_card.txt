@@ -15,32 +15,48 @@ Made for the **White Circle Halo Competition** (track `ft-inkling`), trained wit
 [Halo](https://github.com/whitecircle/halo).
 
 This model takes an excerpt of a research paper (the algorithm, equation or loss in the paper's own terms) and a
-function signature, and writes the code that implements it. It was post-trained so its implementations agree with the
-authors' own code more often.
+function signature, and writes the code that implements it. It also tutors: asked about a paper, it explains, gives
+hints instead of the full answer until the student asks for it, and stays within what the excerpt supports.
 
 ## What changed
 
 Starting from `thinkingmachines/Inkling-2-Mini`, a LoRA (r=32, alpha=64) on the text tower's attention was trained with
-Halo's SFT on 378 of the model's own fully correct implementations, reasoning kept (rejection-sampled fine-tuning).
-The prompts come from 35 algorithms in published, permissively licensed research code (ML, numerical methods,
-statistics, computational biology). A completion was kept only if it passed every hidden test, which compares its
-output with the authors' reference implementation on fresh inputs. The adapter is folded into the release's weights,
-so this repository has the release's layout and serves on Halo's Inkling 2 vLLM image
-(`public.ecr.aws/whitecircle/halo:vllm-0.34.0rc1.dev1133`).
+Halo's SFT (2 epochs, learning rate 5e-5) on two kinds of rows, reasoning kept:
+
+- **Implement (378 rows):** the model's own fully correct implementations (rejection-sampled fine-tuning) for 35
+  algorithms from published, permissively licensed research code. A completion was kept only if it passed every hidden
+  test, which compares its output with the authors' reference implementation on fresh inputs.
+- **Explain (132 two-turn tutoring conversations, included twice, about 26% of trained tokens):** students who are
+  wrong, stuck, fishing for the answer, done, or just asking, on the same 35 algorithms.
+
+The adapter is folded into the release's weights, so this repository has the release's layout and serves on Halo's
+Inkling 2 vLLM image (`public.ecr.aws/whitecircle/halo:vllm-0.34.0rc1.dev1133`).
 
 ## Results
 
-Held-out set: 20 functions from seven late-2026 papers, none of them a training paper (code first committed after
-Inkling-2-Mini's Nov 20 release for 16 items, on Nov 10-19 for 4). One item passes when every hidden test passes. One H200, temperature 0.6,
-up to 8192 new tokens, twelve seeds (each seed draws fresh test inputs):
+Implement, scored by hidden tests. One item passes when every hidden test passes. One H200, temperature 0.6, up to
+8192 new tokens; each seed draws fresh test inputs.
 
-| Model | Items passed per seed (of 20) | Mean | Mean fraction of tests passed |
+**Frozen test set** (the headline): 18 functions from nine papers posted after Nov 21, 2026, committed before any model
+was scored on them and scored once, seeds 0-7. This model was chosen on the development set before that run.
+
+| Model | Items passed per seed (of 18) | Mean | Mean fraction of tests passed |
 |---|---|---|---|
-| Inkling-2-Mini | 15, 15, 14, 15, 15, 14, 17, 17, 17, 17, 16, 15 | 15.58 | 0.827 |
-| this model | 16, 17, 16, 17, 15, 15, 16, 17, 17, 15, 18, 16 | 16.25 | 0.857 |
+| Inkling-2-Mini | 7, 11, 7, 9, 9, 8, 8, 9 | 8.50 | 0.473 |
+| Implement rows only | 8, 10, 9, 8, 8, 8, 10, 8 | 8.62 | 0.484 |
+| this model | 10, 10, 8, 11, 9, 8, 10, 11 | 9.62 | 0.542 |
 
-Paired bootstrap over items: +0.67 items per seed, 95% interval -0.42 to +1.83. The gain is not significant on
-these 20 items, which also served to choose among training variants.
+Paired bootstrap over items, against the base: +1.12 items per seed, 95% interval +0.00 to +2.50 (3.9% of resamples at
+or below zero). Against the Implement-only model: +1.00, interval -0.12 to +2.38.
+
+**Development set:** 20 functions from seven late-2026 papers (code first committed after Inkling-2-Mini's Nov 20
+release for 16 items, on Nov 10-19 for 4), seeds 0-11. These items were used to choose among training variants.
+
+| Model | Mean items passed per seed (of 20) | Mean fraction of tests passed |
+|---|---|---|
+| Inkling-2-Mini | 15.58 | 0.827 |
+| Implement rows only | 16.25 | 0.857 |
+| this model | 16.66 | 0.875 |
 
 ## Evaluate
 
@@ -48,12 +64,15 @@ From a checkout of the project's repository:
 
 ```bash
 docker run --rm --gpus all -v "$PWD:/repo" -w /repo public.ecr.aws/whitecircle/halo:vllm-0.34.0rc1.dev1133 \
-    python3 projects/paper2code/eval/score_model.py --model <this repo> --seed 0
+    python3 projects/paper2code/eval/score_model.py --model <this repo> --split test --seed 0
+# --split test needs scipy in the image: prefix the command with  pip install scipy &&
 ```
 
 ## Limits
 
-- Twenty held-out items is a small set; the gain is about 1.3 items on average and varies by seed.
-- It was trained and measured on single-function implementations in Python (PyTorch/NumPy), not on whole
+- The test set is small (18 items) and the gain over the base is about one item, with an interval that reaches zero.
+- About 40% of test answers (from the base and from this model alike) are still reasoning when the 8192-token budget
+  runs out, mostly on six items that no model passes.
+- It was trained and measured on single-function implementations in Python (PyTorch, NumPy, SciPy), not on whole
   repositories.
 - Like its base, it can still return code that runs but does not match the paper.

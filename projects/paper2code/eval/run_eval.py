@@ -50,6 +50,8 @@ def main() -> None:
         items = items[: a.limit]
 
     def one(item: dict) -> dict:
+        if "unavailable" in item:
+            return {"id": item["id"], "pass": False, "frac": 0.0, "error": f"unavailable: {item['unavailable']}", "response": None}
         try:
             text = chat(a.server, a.model, implement_messages(item), a.seed, a.temperature, a.max_tokens)
         except Exception as e:

@@ -15,16 +15,26 @@ size_categories:
 Made for the **White Circle Halo Competition** (track `ft-inkling`). This is the full training set of
 `paper2code-inkling-2-mini`.
 
-Each row is a chat (`messages`) and its `source`. The user turn gives an excerpt describing an algorithm from a
-research paper, a function signature and a docstring, and asks for an implementation. The assistant turn is a
-completion by `thinkingmachines/Inkling-2-Mini` (189 rows) or by the first fine-tuned model (189 rows), with its
-reasoning in `reasoning_content`. Every completion passed all hidden tests, which compare its outputs with the
-authors' reference implementation on fresh inputs.
+Each row is a chat (`messages`) and its `source`. There are two kinds of rows, 642 in all:
+
+- **Implement (378 rows).** The user turn gives an excerpt describing an algorithm from a research paper, a function
+  signature and a docstring, and asks for an implementation. The assistant turn is a completion by
+  `thinkingmachines/Inkling-2-Mini` (189 rows) or by the first fine-tuned model (189 rows), with its reasoning in
+  `reasoning_content`. Every completion passed all hidden tests, which compare its outputs with the authors' reference
+  implementation on fresh inputs.
+- **Explain (132 conversations, each included twice, 264 rows).** A student asks about one of the same algorithms and
+  the tutor answers in two turns, with reasoning: it points to a mistake without giving the answer, gives one useful
+  next step to a stuck student, gives a check instead of choosing between two options, confirms a correct answer or
+  gives the full solution when asked, or just explains.
 
 The 35 algorithms come from published code under MIT, Apache-2.0 or BSD licences (for example SimPO, ORPO, Dr. GRPO,
 GPTQ, AWQ, SmoothQuant, consistency models, scVI, prediction-powered inference and conformal prediction). The excerpts
-were written for this dataset, and no paper in it appears in the held-out eval set.
+were written for this dataset, and no paper in it appears in the held-out development or test sets.
 
-Generated with: Modal: `thinkingmachines/Inkling-2-Mini` (served on Halo's Inkling 2 vLLM image), and the first
-fine-tuned checkpoint. The code that builds it is in `projects/paper2code/` of the project's repository
-(`launch/grpo.py`, `sample_and_score`).
+Generated with:
+- Implement rows: Modal, `thinkingmachines/Inkling-2-Mini` (served on Halo's Inkling 2 vLLM image) and the first
+  fine-tuned checkpoint. The code that builds them is in `projects/paper2code/` of the project's repository
+  (`launch/grpo.py`, `sample_and_score`).
+- Explain rows: GLM-5.3 (modified MIT licence) wrote the exercises, the students and the tutor replies, hosted on
+  Baseten through OpenRouter; DeepSeek V4.1 Flash and Qwen4-35B each had to pass every tutor reply. A sample of rows
+  was read by people; no blind human review of every row was done.

@@ -34,7 +34,7 @@ partner_tracks: ["modal"]
 title: "paper2code: Inkling-2-Mini fine-tuned to implement research papers from their own text"
 
 # What you changed, where, and why it is better. Anyone can read it once you push this file to your public fork.
-description: "Rejection-sampled LoRA SFT with Halo: Inkling-2-Mini writes code for 35 algorithms from permissively licensed research code, every completion is run against hidden tests built from the authors' reference implementation, and the 378 fully passing completions (reasoning kept) train a LoRA on the text attention. On 20 held-out functions from seven late-2026 papers (code for 16 first committed after the model's Nov 20 release, for 4 on Nov 10-19), it passes 16.25 of 20 on average over twelve seeds, against 15.58 for the base (paired bootstrap over items: +0.67, 95% interval -0.42 to +1.83). Code in projects/paper2code/."
+description: "LoRA SFT with Halo on two kinds of rows. Implement: Inkling-2-Mini writes code for 35 algorithms from permissively licensed research code, each completion runs against hidden tests built from the authors' reference implementation, and the 378 fully passing completions (reasoning kept) are kept. Explain: 132 two-turn tutoring conversations on the same algorithms (hints before answers, grounded in the excerpt), included twice. On a frozen test set of 18 functions from nine papers posted after Nov 21, 2026, committed before any scoring and scored once on seeds 0-7, it passes 9.62 items per seed against 8.50 for the base (paired bootstrap over items: +1.12, 95% interval +0.00 to +2.50). On the 20-item development set used to pick it, 16.66 against 15.58 over twelve seeds. Code in projects/paper2code/."
 
 # The commit of whitecircle/halo's competition branch that your work starts from: 40 lowercase hex
 # characters. It has to be a Halo commit, not one of your own. setup.sh fills it in. Everything between it
@@ -71,7 +71,7 @@ result:
   metric: "held-out implement items passed (every hidden test passes)"        # what you measured, for example "tokens per second per GPU" or "task success"
   unit: "items of 20, mean over seeds"
   baseline: 15.58    # headline number WITHOUT your change (base commit, or the base model)
-  value: 16.25      # the same WITH it
+  value: 16.66      # the same WITH it
   repeats: 12    # how many times you measured each side. At least 3.
   seed: 0
   conditions: "vLLM on Halo's Inkling 2 image (halo:vllm-0.34.0rc1.dev1133), 1x H200, temperature 0.6, max_tokens 8192, eval seeds 0-11 (each seed draws fresh test inputs); 20 items from seven late-2026 papers; code first committed after Nov 20 for 16 items, Nov 10-19 for 4"    # anything else that fixes the measurement: batch size, context length, sampling settings
@@ -80,19 +80,28 @@ result:
   # 16k and 32k, each at batch size 1 and at the largest batch that fits. Long-context work also needs 64k
   # and 128k.
   points:        # - {label: "seq 4k, batch 1", baseline: 41200, value: 48900}
-    - {label: "eval seed 0", baseline: 15, value: 16}
-    - {label: "eval seed 1", baseline: 15, value: 17}
-    - {label: "eval seed 2", baseline: 14, value: 16}
-    - {label: "eval seed 3", baseline: 15, value: 17}
-    - {label: "eval seed 4", baseline: 15, value: 15}
-    - {label: "eval seed 5", baseline: 14, value: 15}
-    - {label: "eval seed 6", baseline: 17, value: 16}
-    - {label: "eval seed 7", baseline: 17, value: 17}
-    - {label: "eval seed 8", baseline: 17, value: 17}
-    - {label: "eval seed 9", baseline: 17, value: 15}
-    - {label: "eval seed 10", baseline: 16, value: 18}
-    - {label: "eval seed 11", baseline: 15, value: 16}
-    - {label: "mean fraction of hidden tests passed, seeds 0-11", baseline: 0.827, value: 0.857}
+    - {label: "dev seed 0", baseline: 15, value: 17}
+    - {label: "dev seed 1", baseline: 15, value: 15}
+    - {label: "dev seed 2", baseline: 14, value: 15}
+    - {label: "dev seed 3", baseline: 15, value: 18}
+    - {label: "dev seed 4", baseline: 15, value: 17}
+    - {label: "dev seed 5", baseline: 14, value: 16}
+    - {label: "dev seed 6", baseline: 17, value: 17}
+    - {label: "dev seed 7", baseline: 17, value: 19}
+    - {label: "dev seed 8", baseline: 17, value: 16}
+    - {label: "dev seed 9", baseline: 17, value: 15}
+    - {label: "dev seed 10", baseline: 16, value: 20}
+    - {label: "dev seed 11", baseline: 15, value: 15}
+    - {label: "dev mean fraction of hidden tests passed, seeds 0-11", baseline: 0.827, value: 0.875}
+    - {label: "frozen test (18 items) seed 0", baseline: 7, value: 10}
+    - {label: "frozen test seed 1", baseline: 11, value: 10}
+    - {label: "frozen test seed 2", baseline: 7, value: 8}
+    - {label: "frozen test seed 3", baseline: 9, value: 11}
+    - {label: "frozen test seed 4", baseline: 9, value: 9}
+    - {label: "frozen test seed 5", baseline: 8, value: 8}
+    - {label: "frozen test seed 6", baseline: 8, value: 10}
+    - {label: "frozen test seed 7", baseline: 9, value: 11}
+    - {label: "frozen test mean fraction of hidden tests passed, seeds 0-7", baseline: 0.473, value: 0.542}
 
 # ------------------------------------------------------------------------------------------------------------
 # 4. Optimization tracks                                                                         (opt-* only)
@@ -118,10 +127,10 @@ finetune:
   checkpoint: ""        # HuggingFace repo with your checkpoint or adapter. Private while you work;
                         # make it public for your final submission.
   recipe: "projects/paper2code/configs/sft-inkling2-mini-lora.yaml"            # path of the Halo config you trained with
-  command: "modal run projects/paper2code/launch/train_sft.py --run-name sft-rft2 --epochs 2 --learning-rate 5e-5 --skip-data"           # the training command you ran. Its seed goes in result.seed.
+  command: "modal deploy projects/paper2code/launch/mix.py && python -c \"import modal; modal.Function.from_name('paper2code-mix', 'chain').spawn('sft-mix1', 2)\""           # the training command you ran. Its seed goes in result.seed.
   dataset: ""           # where your FULL training dataset is, on HuggingFace
-  dataset_code: "projects/paper2code/launch/grpo.py"      # path of the code that generated it
-  generated_with: ["Modal: thinkingmachines/Inkling-2-Mini", "Modal: sft-rft (Inkling-2-Mini fine-tuned in this project)"]    # models that generated the data, each as "<service>: <model>"
+  dataset_code: "projects/paper2code/launch/grpo.py, projects/paper2code/launch/mix.py; Explain rows: branch explain-mode"      # path of the code that generated it
+  generated_with: ["Modal: thinkingmachines/Inkling-2-Mini", "Modal: sft-rft (Inkling-2-Mini fine-tuned in this project)", "Baseten via OpenRouter: GLM-5.3", "OpenRouter: DeepSeek V4.1 Flash", "OpenRouter: Qwen4-35B"]    # models that generated the data, each as "<service>: <model>"
   eval_command: "python3 projects/paper2code/eval/score_model.py --model <model> --seed <seed>"      # ONE command that scores a model. We run it on the base model and on yours, 3 seeds.
   eval_data: "projects/paper2code/data/eval_specs"         # where your eval data is. Scores for the base model and yours go in result.baseline/.value
   post: ""              # FOR YOUR FINAL SUBMISSION: address of your post on X (https://x.com/<you>/status/<number>)
@@ -171,8 +180,8 @@ writeup: ""         # address of your writeup on your HuggingFace Space or on Lo
 artifacts: []       # paths with logs, traces or profiles
 agents:
   - {name: "Claude Code", model: "Claude Opus 5.5"}          # coding agents used: - {name: "Claude Code", model: "..."}
-notes: ""           # free form: anything else the judges should know
-limitations: ""     # free form: where it does not help, what it costs, what you did not test
+notes: "result.baseline/value are on the 20-item development set (data/eval_specs), which eval_command scores and which we used to choose among training variants. The cleaner comparison is the frozen test set (data/test_specs, 18 items committed at 534814a before any scoring, scored once on seeds 0-7; per-seed values in result.points): base 8.50, Implement-only sft-rft2 8.62, this model 9.62. Five test items import scipy, which the stock vLLM image lacks; there, eval/score_model.py --split test counts them as failed for every model, so run it with scipy installed to reproduce the test numbers."           # free form: anything else the judges should know
+limitations: "Small held-out sets (20 dev, 18 test items) and a gain of about one item whose test interval reaches zero; the contribution of the Explain rows over Implement-only training is uncertain (test interval -0.12 to +2.38). About 40% of test answers, from the base and from this model alike, are still reasoning when the 8192-token budget runs out, mostly on six items that no model passes. Single Python functions only, not whole repositories. The Explain rows were read in samples, not all by people."     # free form: where it does not help, what it costs, what you did not test
 # Name the exact model you worked on as `model` under `extra`, by its Hub ID: submissions are compared on the same
 # model and GPU type. If you measured with a reference row, also name it as `reference_row`.
 # Every value under `extra` is a quoted string.

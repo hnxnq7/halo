@@ -32,8 +32,17 @@ from vllm_server import URL, start_vllm  # noqa: E402
 def build_items(split: str, seed: int, path: Path) -> int:
     folder = {"eval": "eval_specs", "test": "test_specs", "train": "specs"}[split]
     specs = sorted(p for p in glob.glob(str(PROJECT / "data" / folder / "*.yaml")) if "example-" not in p)
-    path.write_text("\n".join(json.dumps(build(yaml.safe_load(Path(p).read_text()), seed=seed)) for p in specs))
+    path.write_text("\n".join(json.dumps(_item(yaml.safe_load(Path(p).read_text()), seed)) for p in specs))
     return len(specs)
+
+
+def _item(spec: dict, seed: int) -> dict:
+    """The spec's item, or a stub that scores as failed when this image lacks a module its reference needs."""
+    try:
+        return build(spec, seed=seed)
+    except ModuleNotFoundError as e:
+        print(f"{spec['id']}: cannot build here ({e}); it counts as failed for every model", flush=True)
+        return {"id": spec["id"], "unavailable": str(e)}
 
 
 def main() -> None:
