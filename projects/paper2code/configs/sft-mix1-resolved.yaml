@@ -1,0 +1,40 @@
+# The configuration sft-mix1 (the submitted model) ran with: configs/sft-inkling2-mini-lora.yaml with the overrides
+# launch/train_sft.py applies for `--run-name sft-mix1 --epochs 2 --learning-rate 5e-5` (grad_accum 4, lora_r 32),
+# resolved into one file. On Modal the dataset was /mnt/halo/data/sft-mix1/sft.jsonl, built by launch/mix.py; the
+# HuggingFace dataset below holds the same 642 rows in the same order (train.jsonl, sha256 8c86fc2a...). Train, then
+# fold the last adapter (checkpoint-110 in our run) for vLLM:
+#   python scripts/training/sft.py projects/paper2code/configs/sft-mix1-resolved.yaml
+#   python projects/paper2code/pipeline/patch_release.py --adapter_dir checkpoints/sft-mix1/checkpoint-110 --output_dir served/sft-mix1
+model_name_or_path: thinkingmachines/Inkling-2-Mini
+pad_token: <|endoftext|>
+moe_balancing: none
+use_peft: true
+lora_dropout: 0.0
+lora_target_modules: .*language_model\.layers\.\d+\.self_attn\.(q_proj|k_proj|v_proj|relative_position_bias|o_proj)\.linear
+dataset:
+- hnxnq7/paper2code-inkling-2-mini-sft
+conversation_field: messages
+assistant_message_template: <|message_model|>
+test_size: 0.02
+dataset_num_proc: 16
+packing: true
+max_length: 8192
+per_device_train_batch_size: 1
+per_device_eval_batch_size: 1
+gradient_accumulation_steps: 4
+gradient_checkpointing_kwargs:
+  use_reentrant: true
+learning_rate: 5.0e-05
+lr_scheduler_type: cosine
+warmup_steps: 4
+num_train_epochs: 2.0
+output_dir: checkpoints/sft-mix1
+seed: 0
+save_total_limit: 1
+eval_strategy: 'no'
+logging_steps: 1
+lora_r: 32
+lora_alpha: 64
+save_strategy: epoch
+save_only_model: true
+report_to: none
