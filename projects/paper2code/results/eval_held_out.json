@@ -151,6 +151,25 @@
       "mean_passed": 16.66,
       "mean_test_frac": 0.875,
       "note": "sft-rft2's 378 Implement rows plus Eric's 132 Explain rows (explain-harder-sft.jsonl, sha256 9ab6e0fe...) included twice (about 26% of trained tokens), 2 epochs, lr 5e-5, LoRA r 32; seeds 0-11. Vs base: +1.08 items per seed, 95% interval -0.33 to +2.75; vs sft-rft2: +0.41, 95% interval -0.67 to +1.75; answers that never leave the reasoning channel drop from 22 to 9 of 240"
+    },
+    "sft-mix2": {
+      "passed": [
+        16,
+        15,
+        15,
+        18,
+        16,
+        17,
+        16,
+        15,
+        16,
+        16,
+        17,
+        16
+      ],
+      "mean_passed": 16.08,
+      "mean_test_frac": 0.86,
+      "note": "sft-mix1's data plus 370 of sft-mix1's shortest fully passing completions (up to 3 per prompt) on 44 training specs (the 35 plus nine science specs); same settings; seeds 0-11, summary lines of the Modal job. Below sft-mix1 on the dev set, so not scored on the test split"
     }
   },
   "regression_check": {
