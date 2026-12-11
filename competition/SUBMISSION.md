@@ -71,3 +71,4 @@ install it first (`pip install scipy`), or the script counts those items as fail
 <!-- Filled once per participant, after reading the Competition Terms and the README of this branch. -->
 
 - Rules read and accepted by: @hnxnq7, 2026-12-07
+- Rules read and accepted by: @ericluap, 2026-12-07
