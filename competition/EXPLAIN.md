@@ -1,28 +1,23 @@
 # Paper2Code Explain handoff
 
-The Explain deliverables are a tutor-dialogue generator and two White Circle reward policies. The generator uses the team’s paper specs. It writes a review record for every candidate and exports accepted conversations in the `messages` format expected by the SFT recipe. The policies score grounding and premature solution disclosure for offline GRPO.
+Explain trains Inkling-2-Mini to tutor students through paper excerpts. The submission uses the `sft-mix1` checkpoint. The two White Circle policies score grounding and premature solution disclosure. The training recipe uses supervised fine-tuning.
 
 ## Training plan and open questions
 
-Updated December 9, 2026. The team plan in private issue #3 is to fine-tune Inkling-2-Mini on both Implement and Explain. Rachel and Claude own the Modal launch and paired evaluations. Eric owns the Explain data handoff and the independent review. Implement-only remains the team's fallback if the Explain data or evaluation misses its deadline.
+Updated December 11, 2026. Rachel and Claude own the Modal runs and model comparisons. Eric owns the Explain data handoff and blind grading.
 
 ### Starting point and training data
 
-- The [current launcher](../projects/paper2code/launch/train_sft.py) loads `thinkingmachines/Inkling-2-Mini` from the [LoRA configuration](../projects/paper2code/configs/sft-inkling2-mini-lora.yaml). It starts a fresh adapter and reads one training JSONL. Confirm the checkpoint revision and configuration before launching the final run.
-- Implement rows pair paper excerpts and coding prompts with answers that pass the reference-based tests. The earlier Implement checkpoint, `sft-rft2`, is generating candidate answers for round 3. Rachel and Claude reported 16 samples per spec across 35 specs. The prior checkpoint contributes candidate data to this round.
-- Explain rows pair paper excerpts with synthetic two-turn tutoring conversations. The local pilot contains 44 model-reviewed conversations across the 35 training specs pinned at `a6485f73`. Eric prepared a copy with per-spec source tags for `projects/paper2code/pipeline/merge_rft.py` on `work`. The original pilot, audit, and tagged copy are in `explain-audit/training-final/` in Eric's workspace. The pilot targets the same training split as the planned open-weight regeneration.
-- The [20 frozen Explain cases](#frozen-explain-evaluation) come from seven excluded papers. Keep them out of training and use the same cases for both checkpoints. Implement's earlier 20 cases informed model selection. Rachel and Claude plan a fresh frozen Implement test for the headline comparison.
+- `sft-mix1` starts from `thinkingmachines/Inkling-2-Mini` and uses the [resolved Halo LoRA config](../projects/paper2code/configs/sft-mix1-resolved.yaml). The [mix launcher](../projects/paper2code/launch/mix.py) prepares 642 rows: the same 378 test-passing Implement rows used by `sft-rft2`, plus two copies of each of 132 Explain conversations. The team measured about 26% Explain assistant tokens after weighting. The Hugging Face training file has the reported SHA-256 prefix `8c86fc2a`.
+- The selected Explain export covers 35 training specs pinned at `a6485f73`. It has 103 conversations with two tutor replies and 29 with one, with reasoning retained in the assistant messages. Its SHA-256 is `9ab6e0fe28d3ef995ebc41d03e05b65929593a3193c869385f0460d6e3edf8cf`. The 44-row pilot was an earlier tooling check and contributed zero rows to `sft-mix1`.
+- GLM-5.3 (`z-ai/glm-5.3`) generated the exercises, student turns, and tutor replies through OpenRouter on Baseten. The workflow used `deepseek/deepseek-v4.1-flash-1017` and `qwen/qwen4-35b-a3b` through OpenRouter for independent solution checks and dialogue review. Both checkers had to accept each tutor reply. The exact batch script is `make140.py`, currently in Eric's workspace. The generator commands below reproduce the earlier pilot workflow. Including the selected batch's script remains a reproduction item.
+- The [20 frozen Explain cases](#frozen-explain-evaluation) come from seven papers excluded from training. Implement's 20 development items informed model selection. The headline uses a separate [18-item frozen Implement test](../projects/paper2code/data/test_specs), pinned at `534814a` before scoring.
 
-### Open decisions and next actions
+### Evaluation status
 
-| Owner | Open question and next action |
-| --- | --- |
-| Eric and Rachel | **Which Explain export should go into training?** The 44-row pilot passed model review and the merge check. The independent 24-case training audit is pending. Confirm whether to use the pilot or regenerate with open-weight models, then confirm the private Hugging Face upload and record the dataset revision. The data target is December 10 evening Eastern. |
-| Rachel and Claude | **Which Implement rows and what mix?** Confirm the accepted sampling rounds, row counts by mode, and any extra chat data. Record the merged dataset hash, start checkpoint revision, resolved configuration, launch command, seed, and Modal run identifier. The final mixed recipe and GPU launch are unconfirmed. |
-| Claude and Rachel | **Are the baseline outputs available?** The frozen evaluator is on `explain-mode` at `5feca9d7`. Claude owns response collection and White Circle scoring on Rachel's Modal account. Confirm where the base outputs are and when the White Circle secret will be available. The Explain baseline and blind check target is December 11. |
-| Eric, Rachel, and Claude | **What comparison will isolate the contribution of Explain?** The planned comparison is base versus mixed on both modes. If time permits, pair the mixed run with an Implement-only run built from the same Implement rows and training settings. This would help attribute any change to the Explain rows. |
-
-When a run completes, save the model and data revisions, resolved settings, seeds, scores, and artifact location with the run record. The six-answer White Circle calibration checked agreement on those fixtures. Held-out model scores and the blind usefulness check are still pending in the available records.
+- On the frozen Implement test, the mixed model averaged 9.625 of 18 passes per seed and base averaged 8.500 over seeds 0–7. The team reported a 95% interval of 0.00 to 2.50 items for the paired item bootstrap and 0.125 to 2.25 when resampling by paper. The interval versus the Implement-only `sft-rft2` model includes zero.
+- Claude collected base and mixed-model responses on all 20 frozen Explain cases with the same prompts and sampling settings. White Circle scoring awaits a working key. The six-answer policy calibration covers the fixtures. The held-out White Circle scores and blind human ratings are pending.
+- Rachel's team prepared the blinded export and is holding the A/B key until ratings are locked. Eric will freeze the larger Explain set before opening the export.
 
 ## Generate and review conversations
 
