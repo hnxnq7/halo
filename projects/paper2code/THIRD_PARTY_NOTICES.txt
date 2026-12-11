@@ -1,7 +1,8 @@
 Third-party notices for paper2code
 
-The training specs (data/specs) and evaluation specs (data/eval_specs) contain excerpts of reference code
-copied from the repositories below at the pinned commits. Each excerpt keeps its original licence, reproduced here.
+The training specs (data/specs), development specs (data/eval_specs) and test specs (data/test_specs) contain
+excerpts of reference code copied from the repositories below at the pinned commits. Each excerpt keeps its original
+licence, reproduced here.
 
 ==============================================================================
 https://github.com/GasolSun36/OPSE @ 23bc6a279ccbfc9b086e7bcf583b1cc722d92c2e
@@ -66,6 +67,33 @@ scripts download third-party models and evaluation data:
 5. Models (downloaded by scripts/setup/download_models.sh, not included): Qwen/Qwen3-4B-Instruct-2507 and
    Qwen/Qwen3-Embedding-4B, Apache License 2.0. The released OPSE model is fine-tuned from
    Qwen3-4B-Instruct-2507.
+
+==============================================================================
+https://github.com/Guang627/deff-eval @ b8dac4e8c894896c8bfc1748b7d6b9ce5caaba09
+Used in: deff-cluster-robust-se
+File: LICENSE
+------------------------------------------------------------------------------
+MIT License
+
+Copyright (c) 2026 Guang Qiu
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
 
 ==============================================================================
 https://github.com/Hleephilip/ProbFormer_public @ c7ae328c1da2655a23564cbbf0e4e80c3591294d
@@ -333,6 +361,258 @@ File: LICENSE
    limitations under the License.
 
 ==============================================================================
+https://github.com/KAIST-VICLab/PanBase @ 4fe38acf26b90c47efb9cac171ed480096c7f376
+Used in: panbase-band-split, panbase-fourier-shift, panbase-mtf-kernel, panbase-phase-correlation
+File: LICENSE
+------------------------------------------------------------------------------
+                                 Apache License
+                           Version 2.0, January 2004
+                        http://www.apache.org/licenses/
+
+   TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION
+
+   1. Definitions.
+
+      "License" shall mean the terms and conditions for use, reproduction,
+      and distribution as defined by Sections 1 through 9 of this document.
+
+      "Licensor" shall mean the copyright owner or entity authorized by
+      the copyright owner that is granting the License.
+
+      "Legal Entity" shall mean the union of the acting entity and all
+      other entities that control, are controlled by, or are under common
+      control with that entity. For the purposes of this definition,
+      "control" means (i) the power, direct or indirect, to cause the
+      direction or management of such entity, whether by contract or
+      otherwise, or (ii) ownership of fifty percent (50%) or more of the
+      outstanding shares, or (iii) beneficial ownership of such entity.
+
+      "You" (or "Your") shall mean an individual or Legal Entity
+      exercising permissions granted by this License.
+
+      "Source" form shall mean the preferred form for making modifications,
+      including but not limited to software source code, documentation
+      source, and configuration files.
+
+      "Object" form shall mean any form resulting from mechanical
+      transformation or translation of a Source form, including but
+      not limited to compiled object code, generated documentation,
+      and conversions to other media types.
+
+      "Work" shall mean the work of authorship, whether in Source or
+      Object form, made available under the License, as indicated by a
+      copyright notice that is included in or attached to the work
+      (an example is provided in the Appendix below).
+
+      "Derivative Works" shall mean any work, whether in Source or Object
+      form, that is based on (or derived from) the Work and for which the
+      editorial revisions, annotations, elaborations, or other modifications
+      represent, as a whole, an original work of authorship. For the purposes
+      of this License, Derivative Works shall not include works that remain
+      separable from, or merely link (or bind by name) to the interfaces of,
+      the Work and Derivative Works thereof.
+
+      "Contribution" shall mean any work of authorship, including
+      the original version of the Work and any modifications or additions
+      to that Work or Derivative Works thereof, that is intentionally
+      submitted to Licensor for inclusion in the Work by the copyright owner
+      or by an individual or Legal Entity authorized to submit on behalf of
+      the copyright owner. For the purposes of this definition, "submitted"
+      means any form of electronic, verbal, or written communication sent
+      to the Licensor or its representatives, including but not limited to
+      communication on electronic mailing lists, source code control systems,
+      and issue tracking systems that are managed by, or on behalf of, the
+      Licensor for the purpose of discussing and improving the Work, but
+      excluding communication that is conspicuously marked or otherwise
+      designated in writing by the copyright owner as "Not a Contribution."
+
+      "Contributor" shall mean Licensor and any individual or Legal Entity
+      on behalf of whom a Contribution has been received by Licensor and
+      subsequently incorporated within the Work.
+
+   2. Grant of Copyright License. Subject to the terms and conditions of
+      this License, each Contributor hereby grants to You a perpetual,
+      worldwide, non-exclusive, no-charge, royalty-free, irrevocable
+      copyright license to reproduce, prepare Derivative Works of,
+      publicly display, publicly perform, sublicense, and distribute the
+      Work and such Derivative Works in Source or Object form.
+
+   3. Grant of Patent License. Subject to the terms and conditions of
+      this License, each Contributor hereby grants to You a perpetual,
+      worldwide, non-exclusive, no-charge, royalty-free, irrevocable
+      (except as stated in this section) patent license to make, have made,
+      use, offer to sell, sell, import, and otherwise transfer the Work,
+      where such license applies only to those patent claims licensable
+      by such Contributor that are necessarily infringed by their
+      Contribution(s) alone or by combination of their Contribution(s)
+      with the Work to which such Contribution(s) was submitted. If You
+      institute patent litigation against any entity (including a
+      cross-claim or counterclaim in a lawsuit) alleging that the Work
+      or a Contribution incorporated within the Work constitutes direct
+      or contributory patent infringement, then any patent licenses
+      granted to You under this License for that Work shall terminate
+      as of the date such litigation is filed.
+
+   4. Redistribution. You may reproduce and distribute copies of the
+      Work or Derivative Works thereof in any medium, with or without
+      modifications, and in Source or Object form, provided that You
+      meet the following conditions:
+
+      (a) You must give any other recipients of the Work or
+          Derivative Works a copy of this License; and
+
+      (b) You must cause any modified files to carry prominent notices
+          stating that You changed the files; and
+
+      (c) You must retain, in the Source form of any Derivative Works
+          that You distribute, all copyright, patent, trademark, and
+          attribution notices from the Source form of the Work,
+          excluding those notices that do not pertain to any part of
+          the Derivative Works; and
+
+      (d) If the Work includes a "NOTICE" text file as part of its
+          distribution, then any Derivative Works that You distribute must
+          include a readable copy of the attribution notices contained
+          within such NOTICE file, excluding those notices that do not
+          pertain to any part of the Derivative Works, in at least one
+          of the following places: within a NOTICE text file distributed
+          as part of the Derivative Works; within the Source form or
+          documentation, if provided along with the Derivative Works; or,
+          within a display generated by the Derivative Works, if and
+          wherever such third-party notices normally appear. The contents
+          of the NOTICE file are for informational purposes only and
+          do not modify the License. You may add Your own attribution
+          notices within Derivative Works that You distribute, alongside
+          or as an addendum to the NOTICE text from the Work, provided
+          that such additional attribution notices cannot be construed
+          as modifying the License.
+
+      You may add Your own copyright statement to Your modifications and
+      may provide additional or different license terms and conditions
+      for use, reproduction, or distribution of Your modifications, or
+      for any such Derivative Works as a whole, provided Your use,
+      reproduction, and distribution of the Work otherwise complies with
+      the conditions stated in this License.
+
+   5. Submission of Contributions. Unless You explicitly state otherwise,
+      any Contribution intentionally submitted for inclusion in the Work
+      by You to the Licensor shall be under the terms and conditions of
+      this License, without any additional terms or conditions.
+      Notwithstanding the above, nothing herein shall supersede or modify
+      the terms of any separate license agreement you may have executed
+      with Licensor regarding such Contributions.
+
+   6. Trademarks. This License does not grant permission to use the trade
+      names, trademarks, service marks, or product names of the Licensor,
+      except as required for reasonable and customary use in describing the
+      origin of the Work and reproducing the content of the NOTICE file.
+
+   7. Disclaimer of Warranty. Unless required by applicable law or
+      agreed to in writing, Licensor provides the Work (and each
+      Contributor provides its Contributions) on an "AS IS" BASIS,
+      WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or
+      implied, including, without limitation, any warranties or conditions
+      of TITLE, NON-INFRINGEMENT, MERCHANTABILITY, or FITNESS FOR A
+      PARTICULAR PURPOSE. You are solely responsible for determining the
+      appropriateness of using or redistributing the Work and assume any
+      risks associated with Your exercise of permissions under this License.
+
+   8. Limitation of Liability. In no event and under no legal theory,
+      whether in tort (including negligence), contract, or otherwise,
+      unless required by applicable law (such as deliberate and grossly
+      negligent acts) or agreed to in writing, shall any Contributor be
+      liable to You for damages, including any direct, indirect, special,
+      incidental, or consequential damages of any character arising as a
+      result of this License or out of the use or inability to use the
+      Work (including but not limited to damages for loss of goodwill,
+      work stoppage, computer failure or malfunction, or any and all
+      other commercial damages or losses), even if such Contributor
+      has been advised of the possibility of such damages.
+
+   9. Accepting Warranty or Additional Liability. While redistributing
+      the Work or Derivative Works thereof, You may choose to offer,
+      and charge a fee for, acceptance of support, warranty, indemnity,
+      or other liability obligations and/or rights consistent with this
+      License. However, in accepting such obligations, You may act only
+      on Your own behalf and on Your sole responsibility, not on behalf
+      of any other Contributor, and only if You agree to indemnify,
+      defend, and hold each Contributor harmless for any liability
+      incurred by, or claims asserted against, such Contributor by reason
+      of your accepting any such warranty or additional liability.
+
+   END OF TERMS AND CONDITIONS
+
+   APPENDIX: How to apply the Apache License to your work.
+
+      To apply the Apache License to your work, attach the following
+      boilerplate notice, with the fields enclosed by brackets "[]"
+      replaced with your own identifying information. (Don't include
+      the brackets!)  The text should be enclosed in the appropriate
+      comment syntax for the file format. We also recommend that a
+      file or class name and description of purpose be included on the
+      same "printed page" as the copyright notice for easier
+      identification within third-party archives.
+
+   Copyright 2026 Jeonghyeok Do, Geunhyuk Youk, Munchurl Kim (KAIST)
+
+   Licensed under the Apache License, Version 2.0 (the "License");
+   you may not use this file except in compliance with the License.
+   You may obtain a copy of the License at
+
+       http://www.apache.org/licenses/LICENSE-2.0
+
+   Unless required by applicable law or agreed to in writing, software
+   distributed under the License is distributed on an "AS IS" BASIS,
+   WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+   See the License for the specific language governing permissions and
+   limitations under the License.
+------------------------------------------------------------------------------
+NOTICE.md
+# Third-party notices
+
+This repository contains **no upstream source files**. `scripts/fetch_repos.sh` retrieves each repository below from its
+origin at the pinned commit and applies our patch; the code you obtain is governed by that repository's own terms. The
+patches in `patches/` are diffs: they quote a few lines of the original files as context and apply only to a copy you
+fetched yourself.
+
+| Fetched as | Repository | Commit | Upstream licence | Our patch |
+|---|---|---|---|---|
+| PanNet | https://github.com/Zeyu-Zhu/PGCU | `987de8e6ff4fd8248142d1a06f6b6300779e45fe` | MIT | – |
+| LAGConv | https://github.com/liangjiandeng/LAGConv | `5d142a26d1df43a7c0324cd93615143651007b6a` | no licence file (all rights reserved by the authors) | – |
+| MutInf | https://github.com/manman1995/Mutual-Information-driven-Pan-sharpening | `5915c65f3f24ddfcf5d528d80d7b35b7f2ae9de3` | no licence file (all rights reserved by the authors) | – |
+| MDCUN | https://github.com/yggame/MDCUN | `82e81dde20a99b921ede7625207947ccadca64cb` | no licence file (all rights reserved by the authors) | `patches/MDCUN.patch` |
+| PanFlowNet | https://github.com/yggame/PanFlowNet | `84afb1a59a82113ded09ea2b863ba1faae8af0eb` | no licence file (all rights reserved by the authors) | `patches/PanFlowNet.patch` |
+| MSDDN | https://github.com/alexhe101/MSDDN | `834bfb9bc2e1a4c3b30efb8891c1e5b5326e6c19` | no licence file (all rights reserved by the authors) | `patches/MSDDN.patch` |
+| HFIN | https://github.com/JosephTiTan/HFIN | `73a4cbb9309ba02bf2b76b8d0b8a6bef518199da` | no licence file (all rights reserved by the authors) | `patches/HFIN.patch` |
+| UTeRM | https://github.com/mtntruong/UTeRM | `b0149012a39ef95f5699dbf7d0d6dad4d84dcd57` | GPL | – |
+| BNNPan | https://github.com/coder-JMHou/BNNPan | `0257e9a021222b2d532269e1860ef560fc1fa042` | no licence file (all rights reserved by the authors) | – |
+| U-Know-DiffPAN | https://github.com/KAIST-VICLab/U-Know-DiffPAN | `e3f7b9d079d0753ec16af2a44855e44fd3c2307b` | MIT | – |
+| PAN-Crafter | https://github.com/KAIST-VICLab/PAN-Crafter | `e12fb5ef09051d19bc21f3fef6080a05cf7b223a` | licence file with non-commercial / research-only terms | – |
+| PINO | https://github.com/ez4lionky/PINO | `6793a1380d5d31fc2a50329a71056c422a18a2f7` | no licence file (all rights reserved by the authors) | – |
+| PanDiT | https://github.com/para133/PanDIT | `985a4ea1d9b5fc39e897e94030848f1b94f2b8f8` | no licence file (all rights reserved by the authors) | `patches/PanDIT.patch` |
+| MMMamba | https://github.com/Gracewangyy/MMMamba | `74c09612903075e7da803719a16fb4a89a7fed98` | no licence file (all rights reserved by the authors) | `patches/MMMamba.patch` |
+| TS-Pan | https://github.com/lzm-01/TS-Pan | `e47cf0d09c79ee551adc64b9af18f0c746969676` | Apache-2.0 | `patches/TS-Pan.patch` |
+| AWFLN | https://github.com/yotick/AWFLN | `210232c0836f7808adadbbab6b59a1123fc18c55` | no licence file (all rights reserved by the authors) | – |
+
+## Derived code in our files
+
+- `ps_metrics/fr_metrics.py`: `D_lambda_K` is a modified re-implementation of `D_lambda_K.py` from the Python port of the
+  Pansharpening Toolbox (Copyright (c) 2020 Vivone Gemine. All rights reserved. This work should only be used for
+  nonprofit purposes). It keeps those terms. The FR metrics call the toolbox itself, which `scripts/fetch_repos.sh`
+  fetches with the AWFLN repository; it is not redistributed here.
+- `lib/specs/pino.py`: `make_coord` is written from its definition (cell centres of a regular grid); no code of the PINO
+  repository is copied.
+
+## Third-party code inside this repository
+
+- `src/panbase/classical/third_party/hs_pan_toolbox/` (14 files): third-party code redistributed under CC BY-NC-SA 4.0 (`LICENSE.md`; HS-Pan-Toolbox); the header of each file names its origin and our changes. Our Apache-2.0 licence does not cover these files.
+- `src/panbase/classical/third_party/lrtcfpan/` (3 files): third-party code redistributed under GPL-3.0 (`LICENSE`; code_LRTCFPan); the header of each file names its origin and our changes. Our Apache-2.0 licence does not cover these files.
+- `src/panbase/classical/third_party/vivone_assessment/` (14 files): third-party code redistributed under the licence of the Pansharpening Toolbox's Python assessment code (`LICENSE.txt`: nonprofit reproduction and modification, original notices kept, author credited); the header of each file names its origin and our changes. Our Apache-2.0 licence does not cover these files.
+- `src/panbase/classical/third_party/vivone_toolbox/` (4 files): third-party code redistributed under the terms of G. Vivone's MATLAB Pansharpening Toolbox, quoted in `__init__.py` ("All rights reserved. This work should only be used for nonprofit purposes."); the header of each file names its origin and our changes. Our Apache-2.0 licence does not cover these files.
+
+In short, the classical methods other than LRTCFPan, and the FR metrics, may be used for non-commercial (nonprofit) purposes only; LRTCFPan is GPL-3.0.
+
+==============================================================================
 https://github.com/KellerJordan/Muon @ f98f1cacc0263b04290753e32be8d498c1efc806
 Used in: muon-newton-schulz
 File: LICENSE
@@ -340,6 +620,68 @@ File: LICENSE
 MIT License
 
 Copyright (c) 2024 Keller Jordan
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+==============================================================================
+https://github.com/NeuralEnsemble/elephant @ 86add3b5eb10a74bcedd7c298691db433f33e0dc
+Used in: elephant-lvr
+File: LICENSE.txt
+------------------------------------------------------------------------------
+Copyright (c) 2014-2026, Elephant authors and contributors
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without modification, are permitted provided that the following conditions are met:
+
+* Redistributions of source code must retain the above copyright notice, this list of conditions and the following disclaimer.
+* Redistributions in binary form must reproduce the above copyright notice, this list of conditions and the following disclaimer in the documentation and/or other materials provided with the distribution.
+* Neither the names of the copyright holders nor the names of the contributors may be used to endorse or promote products derived from this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+==============================================================================
+https://github.com/Segev-Zaken/quantum-stockwell-transform @ b150cef04a089436ed758b2f2422f3e9997d0f42
+Used in: stockwell-acceptance, stockwell-s-transform
+File: LICENSE
+------------------------------------------------------------------------------
+This repository contains two kinds of material, released under different terms.
+
+1. Code (everything under code/ and environment/) is released under the MIT
+   License, reproduced in full below.
+
+2. The manuscript and its figures (everything under paper/) and the documentation
+   files AGENTS.md, README.md and supplementary/ are released under the Creative
+   Commons Attribution 4.0 International License (CC BY 4.0):
+   https://creativecommons.org/licenses/by/4.0/legalcode
+
+Copyright (c) 2026 Segev Zaken, Nadav Carmel, Evgenii Zheltonozhskii,
+Natan Tamari, Nir Weinberger.
+
+No third-party data are included. The optional dependency Qiskit is distributed
+separately under its own license (Apache-2.0) and is not part of this repository.
+
+-------------------------------------------------------------------------------
+
+MIT License
+
+Copyright (c) 2026 Segev Zaken, Nadav Carmel, Evgenii Zheltonozhskii,
+Natan Tamari, Nir Weinberger
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
@@ -652,6 +994,51 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+==============================================================================
+https://github.com/astropy/astropy @ eebbbf3dfef57ffbcacd288e34ce86c553b1cc4e
+Used in: astropy-lombscargle-floating-mean
+File: LICENSE.rst
+------------------------------------------------------------------------------
+Copyright (c) 2011-2026, Astropy Developers
+
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without modification,
+are permitted provided that the following conditions are met:
+
+* Redistributions of source code must retain the above copyright notice, this
+  list of conditions and the following disclaimer.
+* Redistributions in binary form must reproduce the above copyright notice, this
+  list of conditions and the following disclaimer in the documentation and/or
+  other materials provided with the distribution.
+* Neither the name of the Astropy Team nor the names of its contributors may be
+  used to endorse or promote products derived from this software without
+  specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND
+ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
+WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR
+ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES
+(INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES;
+LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON
+ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
+SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+==============================================================================
+https://github.com/choderalab/pymbar @ ed40ec3bbef03bb08938ad1a74d459b0d1ab81f7
+Used in: pymbar-bar
+File: LICENSE
+------------------------------------------------------------------------------
+Copyright 2017 Michael R. Shirts, John D. Chodera, Shirts Lab, Chodera Lab
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ==============================================================================
 https://github.com/crasmarum/CNet @ d221a9bb7dcf99f807c612a3d22df21baac9de67
@@ -2000,6 +2387,60 @@ Copyright 2025 The Wan Team and The HuggingFace Team. All rights reserved.
 Distributed under the Apache License 2.0.
 
 ==============================================================================
+https://github.com/hyoseokp/spectra-rcwa @ 3f5bf345f5726ce2e7c45cb49b48533ac6163933
+Used in: rcwa-disk-pupil, rcwa-normal-tensor, rcwa-truncated-orders
+File: LICENSE
+------------------------------------------------------------------------------
+MIT License
+
+Copyright (c) 2026 Hyoseok Park
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+==============================================================================
+https://github.com/khalidchdid/SOTS @ 9167ba4927ec458035434f0032fe128a8cad9492
+Used in: sots-sliced-wasserstein
+File: LICENSE
+------------------------------------------------------------------------------
+MIT License
+
+Copyright (c) 2026 Khalid Akhmouch
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+==============================================================================
 https://github.com/kimiyoung/transformer-xl @ 44781ed21dbaec88b280f74d9ae2877f52b492a5
 Used in: transformer-xl-rel-shift
 File: LICENSE
@@ -2207,6 +2648,33 @@ File: LICENSE
    limitations under the License.
 
 ==============================================================================
+https://github.com/louisabraham/gaffke @ e9deea2758d4d4b2c2003bc8d95665734d6636bf
+Used in: gaffke-ci, gaffke-test-pvalue
+File: LICENSE
+------------------------------------------------------------------------------
+MIT License
+
+Copyright (c) 2026 Louis Abraham
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+==============================================================================
 https://github.com/lucasdegeorge/fv-loss @ 2af2e3f3d38c6a53675e2dc78a8c19886900ba8d
 Used in: focal-log-frequency-loss
 File: LICENSE
@@ -2215,6 +2683,33 @@ MIT License
 
 Copyright (c) 2025 Tianhong Li
 Copyright (c) 2026 Lucas Degeorge, Paul Couairon, Arijit Ghosh, Alexei A. Efros, David Picard, Vicky Kalogeiton
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+==============================================================================
+https://github.com/minghuili123456789/isotypic-phase-field @ fc593569405a4d4a31a864c13ddc8db64dda36de
+Used in: isotypic-graded-nonlinearity, isotypic-spectral-transform, isotypic-split
+File: LICENSE
+------------------------------------------------------------------------------
+MIT License
+
+Copyright (c) 2026 Minghui Li, Zixian Liu
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
@@ -2287,6 +2782,87 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+==============================================================================
+https://github.com/mjadiaz/stpx-eprop @ a105fe0434ad0ff2028572c41938dad212b46a60
+Used in: stpx-release-sensitivities
+File: LICENSE
+------------------------------------------------------------------------------
+BSD 3-Clause License
+
+Copyright (c) 2026, Mauricio A. Diaz
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+
+1. Redistributions of source code must retain the above copyright notice, this
+   list of conditions and the following disclaimer.
+
+2. Redistributions in binary form must reproduce the above copyright notice,
+   this list of conditions and the following disclaimer in the documentation
+   and/or other materials provided with the distribution.
+
+3. Neither the name of the copyright holder nor the names of its
+   contributors may be used to endorse or promote products derived from
+   this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE
+FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
+CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
+OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+==============================================================================
+https://github.com/mne-tools/mne-python @ b7934b5a7c1a4eb6997614b9a5b77b09e558dc77
+Used in: mne-csd-spherical-spline
+File: LICENSE.txt
+------------------------------------------------------------------------------
+Copyright 2011-2025 MNE-Python authors
+
+Redistribution and use in source and binary forms, with or without modification, are permitted provided that the following conditions are met:
+
+1. Redistributions of source code must retain the above copyright notice, this list of conditions and the following disclaimer.
+
+2. Redistributions in binary form must reproduce the above copyright notice, this list of conditions and the following disclaimer in the documentation and/or other materials provided with the distribution.
+
+3. Neither the name of the copyright holder nor the names of its contributors may be used to endorse or promote products derived from this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+==============================================================================
+https://github.com/monocongo/climate_indices @ 50c677f9d57ac2e1c0cac9412ea6b9dcd5c73351
+Used in: climate-indices-thornthwaite-pet
+File: LICENSE
+------------------------------------------------------------------------------
+BSD-3-Clause License
+
+Copyright 2017, James Adams
+
+Redistribution and use in source and binary forms, with or without modification, are permitted provided
+that the following conditions are met:
+
+1. Redistributions of source code must retain the above copyright notice, this list of conditions
+and the following disclaimer.
+
+2. Redistributions in binary form must reproduce the above copyright notice, this list of conditions
+and the following disclaimer in the documentation and/or other materials provided with the distribution.
+
+3. Neither the name of the copyright holder nor the names of its contributors may be used to endorse
+or promote products derived from this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRESS OR IMPLIED
+WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS
+FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE
+LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING,
+BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
+INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED
+OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ==============================================================================
 https://github.com/ofirpress/attention_with_linear_biases @ 4b92f28a005ead2567abe2359f633e73e08f3833
@@ -2397,6 +2973,38 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ==============================================================================
+https://github.com/phonopy/phonopy @ 659c1784f1aa53784c797317ee0ea8d086e5aa89
+Used in: phonopy-harmonic-thermal-properties
+File: LICENSE
+------------------------------------------------------------------------------
+Copyright (c) 2014-2024, Phonopy. All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions
+are met:
+
+* Redistributions of source code must retain the above copyright
+  notice, this list of conditions and the following disclaimer.
+* Redistributions in binary form must reproduce the above copyright
+  notice, this list of conditions and the following disclaimer in the
+  documentation and/or other materials provided with the distribution.
+* Neither the name of the phonopy project nor the
+  names of its contributors may be used to endorse or promote products
+  derived from this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+"AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL <COPYRIGHT
+HOLDER> BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL,
+EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO,
+PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR
+PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF
+LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING
+NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
+SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+==============================================================================
 https://github.com/princeton-nlp/SimPO @ 1b3e8f3528a23bce3da514a2dce8ea7490d4bc75
 Used in: simpo-loss
 File: LICENSE
@@ -2422,6 +3030,389 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+==============================================================================
+https://github.com/pyscf/pyscf @ dc78c7b13b4384c5c862c443c99311a6164a26f0
+Used in: pyscf-diis
+File: LICENSE
+------------------------------------------------------------------------------
+                                 Apache License
+                           Version 2.0, January 2004
+                        http://www.apache.org/licenses/
+
+   TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION
+
+   1. Definitions.
+
+      "License" shall mean the terms and conditions for use, reproduction,
+      and distribution as defined by Sections 1 through 9 of this document.
+
+      "Licensor" shall mean the copyright owner or entity authorized by
+      the copyright owner that is granting the License.
+
+      "Legal Entity" shall mean the union of the acting entity and all
+      other entities that control, are controlled by, or are under common
+      control with that entity. For the purposes of this definition,
+      "control" means (i) the power, direct or indirect, to cause the
+      direction or management of such entity, whether by contract or
+      otherwise, or (ii) ownership of fifty percent (50%) or more of the
+      outstanding shares, or (iii) beneficial ownership of such entity.
+
+      "You" (or "Your") shall mean an individual or Legal Entity
+      exercising permissions granted by this License.
+
+      "Source" form shall mean the preferred form for making modifications,
+      including but not limited to software source code, documentation
+      source, and configuration files.
+
+      "Object" form shall mean any form resulting from mechanical
+      transformation or translation of a Source form, including but
+      not limited to compiled object code, generated documentation,
+      and conversions to other media types.
+
+      "Work" shall mean the work of authorship, whether in Source or
+      Object form, made available under the License, as indicated by a
+      copyright notice that is included in or attached to the work
+      (an example is provided in the Appendix below).
+
+      "Derivative Works" shall mean any work, whether in Source or Object
+      form, that is based on (or derived from) the Work and for which the
+      editorial revisions, annotations, elaborations, or other modifications
+      represent, as a whole, an original work of authorship. For the purposes
+      of this License, Derivative Works shall not include works that remain
+      separable from, or merely link (or bind by name) to the interfaces of,
+      the Work and Derivative Works thereof.
+
+      "Contribution" shall mean any work of authorship, including
+      the original version of the Work and any modifications or additions
+      to that Work or Derivative Works thereof, that is intentionally
+      submitted to Licensor for inclusion in the Work by the copyright owner
+      or by an individual or Legal Entity authorized to submit on behalf of
+      the copyright owner. For the purposes of this definition, "submitted"
+      means any form of electronic, verbal, or written communication sent
+      to the Licensor or its representatives, including but not limited to
+      communication on electronic mailing lists, source code control systems,
+      and issue tracking systems that are managed by, or on behalf of, the
+      Licensor for the purpose of discussing and improving the Work, but
+      excluding communication that is conspicuously marked or otherwise
+      designated in writing by the copyright owner as "Not a Contribution."
+
+      "Contributor" shall mean Licensor and any individual or Legal Entity
+      on behalf of whom a Contribution has been received by Licensor and
+      subsequently incorporated within the Work.
+
+   2. Grant of Copyright License. Subject to the terms and conditions of
+      this License, each Contributor hereby grants to You a perpetual,
+      worldwide, non-exclusive, no-charge, royalty-free, irrevocable
+      copyright license to reproduce, prepare Derivative Works of,
+      publicly display, publicly perform, sublicense, and distribute the
+      Work and such Derivative Works in Source or Object form.
+
+   3. Grant of Patent License. Subject to the terms and conditions of
+      this License, each Contributor hereby grants to You a perpetual,
+      worldwide, non-exclusive, no-charge, royalty-free, irrevocable
+      (except as stated in this section) patent license to make, have made,
+      use, offer to sell, sell, import, and otherwise transfer the Work,
+      where such license applies only to those patent claims licensable
+      by such Contributor that are necessarily infringed by their
+      Contribution(s) alone or by combination of their Contribution(s)
+      with the Work to which such Contribution(s) was submitted. If You
+      institute patent litigation against any entity (including a
+      cross-claim or counterclaim in a lawsuit) alleging that the Work
+      or a Contribution incorporated within the Work constitutes direct
+      or contributory patent infringement, then any patent licenses
+      granted to You under this License for that Work shall terminate
+      as of the date such litigation is filed.
+
+   4. Redistribution. You may reproduce and distribute copies of the
+      Work or Derivative Works thereof in any medium, with or without
+      modifications, and in Source or Object form, provided that You
+      meet the following conditions:
+
+      (a) You must give any other recipients of the Work or
+          Derivative Works a copy of this License; and
+
+      (b) You must cause any modified files to carry prominent notices
+          stating that You changed the files; and
+
+      (c) You must retain, in the Source form of any Derivative Works
+          that You distribute, all copyright, patent, trademark, and
+          attribution notices from the Source form of the Work,
+          excluding those notices that do not pertain to any part of
+          the Derivative Works; and
+
+      (d) If the Work includes a "NOTICE" text file as part of its
+          distribution, then any Derivative Works that You distribute must
+          include a readable copy of the attribution notices contained
+          within such NOTICE file, excluding those notices that do not
+          pertain to any part of the Derivative Works, in at least one
+          of the following places: within a NOTICE text file distributed
+          as part of the Derivative Works; within the Source form or
+          documentation, if provided along with the Derivative Works; or,
+          within a display generated by the Derivative Works, if and
+          wherever such third-party notices normally appear. The contents
+          of the NOTICE file are for informational purposes only and
+          do not modify the License. You may add Your own attribution
+          notices within Derivative Works that You distribute, alongside
+          or as an addendum to the NOTICE text from the Work, provided
+          that such additional attribution notices cannot be construed
+          as modifying the License.
+
+      You may add Your own copyright statement to Your modifications and
+      may provide additional or different license terms and conditions
+      for use, reproduction, or distribution of Your modifications, or
+      for any such Derivative Works as a whole, provided Your use,
+      reproduction, and distribution of the Work otherwise complies with
+      the conditions stated in this License.
+
+   5. Submission of Contributions. Unless You explicitly state otherwise,
+      any Contribution intentionally submitted for inclusion in the Work
+      by You to the Licensor shall be under the terms and conditions of
+      this License, without any additional terms or conditions.
+      Notwithstanding the above, nothing herein shall supersede or modify
+      the terms of any separate license agreement you may have executed
+      with Licensor regarding such Contributions.
+
+   6. Trademarks. This License does not grant permission to use the trade
+      names, trademarks, service marks, or product names of the Licensor,
+      except as required for reasonable and customary use in describing the
+      origin of the Work and reproducing the content of the NOTICE file.
+
+   7. Disclaimer of Warranty. Unless required by applicable law or
+      agreed to in writing, Licensor provides the Work (and each
+      Contributor provides its Contributions) on an "AS IS" BASIS,
+      WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or
+      implied, including, without limitation, any warranties or conditions
+      of TITLE, NON-INFRINGEMENT, MERCHANTABILITY, or FITNESS FOR A
+      PARTICULAR PURPOSE. You are solely responsible for determining the
+      appropriateness of using or redistributing the Work and assume any
+      risks associated with Your exercise of permissions under this License.
+
+   8. Limitation of Liability. In no event and under no legal theory,
+      whether in tort (including negligence), contract, or otherwise,
+      unless required by applicable law (such as deliberate and grossly
+      negligent acts) or agreed to in writing, shall any Contributor be
+      liable to You for damages, including any direct, indirect, special,
+      incidental, or consequential damages of any character arising as a
+      result of this License or out of the use or inability to use the
+      Work (including but not limited to damages for loss of goodwill,
+      work stoppage, computer failure or malfunction, or any and all
+      other commercial damages or losses), even if such Contributor
+      has been advised of the possibility of such damages.
+
+   9. Accepting Warranty or Additional Liability. While redistributing
+      the Work or Derivative Works thereof, You may choose to offer,
+      and charge a fee for, acceptance of support, warranty, indemnity,
+      or other liability obligations and/or rights consistent with this
+      License. However, in accepting such obligations, You may act only
+      on Your own behalf and on Your sole responsibility, not on behalf
+      of any other Contributor, and only if You agree to indemnify,
+      defend, and hold each Contributor harmless for any liability
+      incurred by, or claims asserted against, such Contributor by reason
+      of your accepting any such warranty or additional liability.
+
+   END OF TERMS AND CONDITIONS
+
+   APPENDIX: How to apply the Apache License to your work.
+
+      To apply the Apache License to your work, attach the following
+      boilerplate notice, with the fields enclosed by brackets "[]"
+      replaced with your own identifying information. (Don't include
+      the brackets!)  The text should be enclosed in the appropriate
+      comment syntax for the file format. We also recommend that a
+      file or class name and description of purpose be included on the
+      same "printed page" as the copyright notice for easier
+      identification within third-party archives.
+
+   Copyright [yyyy] [name of copyright owner]
+
+   Licensed under the Apache License, Version 2.0 (the "License");
+   you may not use this file except in compliance with the License.
+   You may obtain a copy of the License at
+
+       http://www.apache.org/licenses/LICENSE-2.0
+
+   Unless required by applicable law or agreed to in writing, software
+   distributed under the License is distributed on an "AS IS" BASIS,
+   WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+   See the License for the specific language governing permissions and
+   limitations under the License.
+------------------------------------------------------------------------------
+NOTICE
+Copyright 2014-2024 The PySCF Developers.
+PySCF (www.pyscf.org) was developed by:
+
+Qiming Sun
+Sandeep Sharma (University of Colorado Boulder)
+Alexander Sokolov (The Ohio State University)
+George H. Booth (King's College London)
+Wirawan Purwanto (William & Mary)
+Sheng Guo (Caltech)
+Sebastian Wouters (Ghent University)
+Zhendong Li (Beijing Normal University)
+Jun Yang (Hong Kong University)
+Carlos Jimenez-Hoyos (Wesleyan University)
+Junzi Liu (John Hopkins; University of Science and Technology Beijing)
+Garnet Chan (Princeton University; Caltech)
+Timothy Berkelbach (Princeton University; University of Chicago; CCQ)
+James D. McClain (Princeton University; Caltech)
+Nick Blunt (LBNL)
+Elvira Sayfutyarova (Princeton University; Yale University)
+Jan Hermann (MPI)
+Peter Koval (Donostia International Physics Center)
+Marc Barbry (CFM Materials Physics Center; Simbeyond)
+Susi Lehtola (LBNL; University of Helsinki; MolSSI)
+Paul J. Robinson (UCLA)
+Narbe Mardirossian (Caltech)
+Lucas Wagner (University of Illinois)
+Mark J. Williamson (Cambridge University)
+Boxiao Zheng (Princeton University)
+Bastien Mussard (University of Colorado Boulder)
+Kevin Koh (University of Notre dame)
+Janus Juul Eriksen (Johannes Gutenberg University Mainz)
+Li Chen (University of Illinois)
+Junhao Li (Cornell University)
+Vijay Gopal Chilkuri (LPCQ)
+Zhihao Cui (Caltech)
+Nikolay A. Bogdanov (MPI FKF Stuttgart)
+Artem Pulkin (Caltech)
+James E. T. Smith (CCQ, Flatiron Institute)
+Chong Sun (Caltech)
+Jason Yu (Caltech)
+Shining Sun (Caltech)
+Alec White (Caltech)
+Bryan Lau (Columbia University)
+Matthew R. Hermes (University of Chicago)
+Yang Gao (Caltech)
+Xiao Wang (CCQ)
+Henry Schurkus (Caltech)
+Jia Chen (University of Florida)
+Henrik Larsson (Caltech)
+Shiv Upadhyay (University of Pittsburgh)
+Samragni Banerjee (The Ohio State University)
+Matthew Treinish (IBM)
+Xing Zhang (Caltech)
+Tianyu Zhu (Caltech)
+Lee-Ping Wang (UC Davis)
+Kevin Gasperich (University of Pittsburgh)
+Jesse Gorzinski (IBM)
+Zhi Wang (University of Chicago)
+Maximilian Scheurer (Ruprecht-Karls University)
+Peng Bao (Chinese Academy of Sciences)
+Peter Pinski (HQS Quantum Simulations)
+Oliver Backhouse (King's College London)
+Matthew Chan (Tencent America LLC)
+Verena A. Neufeld (Columbia University)
+Max Nusspickel (King's College London)
+Abdelrahman Ahmed (The Ohio State University)
+Terrence Stahl (The Ohio State University)
+Hung Q. Pham (Columbia University)
+Eric Hermes
+Hongzhou Ye
+Huanchen Zhai
+Kevin Focke
+Matthias Degroote
+Muhammad Firmansyah Kasim
+Simon Ewing
+Yixiao Chen
+Zhenyu Zhu
+Shirong Wang
+Xubo Wang
+Kyle Bystrom
+Minye Zhang
+Yusuke Kimura
+Unathi Koketso Skosana
+Matthew R Hennefarth (University of Chicago)
+Will Wheeler
+Basil Ibrahim
+Junjie Yang
+Pablo del Mazo Sevillano
+Allan Chain
+Xin Xing
+Seunghoon Lee
+Chia-Nan Yeh
+Chun-Yu Chow
+odidev (from puresoftware)
+Nike Dattani
+Egor Trushin
+Wanja Schulze
+Till Hanke
+Kevin J. Sung
+Jonathan Edward Moussa
+Xiaojie Wu
+Pavel Pokhilko
+Frédéric Chapoton
+Daniel King
+Jiachen Li
+Felipe S. S. Schneider
+Aniruddha Seal
+Peter Reinholdt
+Christopher Hillenbrand
+scohenjanes5
+Michal Krompiec
+Victor Yu
+James Serna (The Ohio State University)
+Brian Zhao
+Juan Jose Aucar
+Ivan Chernyshov
+kvkarandashev
+Jonas Greiner
+Steffen Thomas
+Ethan Vo
+Raehyun Kim
+Sebastian Ehlert
+Thijs Vogels
+Andrew Jenkins
+Al Nejati
+Oskar Weser
+Yuanheng Wang (ByteDance Seed)
+Weitang Li
+Sander Cohen-Janes
+Yu Jin
+Dayou Zhang
+Kori Smyser
+Nathan Gillispie
+Ning-Yuan Chen
+Chaoqun Zhang
+Anton Rikus
+Jonathon Vandezande
+Jakub Lang
+Erwan Privat
+Emerson Hsieh
+Helen Clifford
+Lin Han
+Tai Wang
+Zhichen Pu
+Sahil Mathur
+Vandan Revanur
+Justin K. Kirkland
+Manas Sharma
+Christian Gogolin
+psiQAQ
+Zewei Li
+Bhavnesh Jangid
+shaneraphel
+Jinhao Hu
+Lily Dolin
+Kousuke Nakano
+Jiashu Liang
+Shan Yu
+Frederic Petrignani
+Ishaan Gupta
+Mike Towler
+Oliver Lee
+Arpan Choudhury
+Garrett DuCharme
+Jincheng Yu
+Weitao Yang
+Chandra Teja Pannem
+
+---
+* This list is not the contribution order. The order is roughly based on the
+  time of the first commit from each contributor.
+* Affiliations may not be the present affiliation of each contributor. If you
+  wish to update your affiliation to any form you like, please write email to
+  Xing Zhang (xzhang8@caltech.edu) or Qiming Sun (osirpt.sun@gmail.com)
 
 ==============================================================================
 https://github.com/rtqichen/torchdiffeq @ 657943acefa826ef04c025ebeb1ff5e9d60dc268
@@ -2466,6 +3457,39 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ==============================================================================
+https://github.com/scikit-bio/scikit-bio @ 8ddaf34acab6e832056b8407981a18cb3f1e49d9
+Used in: skbio-chao1-ci
+File: LICENSE.txt
+------------------------------------------------------------------------------
+Copyright (c) 2013--, scikit-bio development team.
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without modification,
+are permitted provided that the following conditions are met:
+
+* Redistributions of source code must retain the above copyright notice, this
+  list of conditions and the following disclaimer.
+
+* Redistributions in binary form must reproduce the above copyright notice, this
+  list of conditions and the following disclaimer in the documentation and/or
+  other materials provided with the distribution.
+
+* Neither the names scikit-bio, skbio, or biocore nor the names of its
+  contributors may be used to endorse or promote products derived from
+  this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND
+ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
+WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR
+ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES
+(INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES;
+LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON
+ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
+SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+==============================================================================
 https://github.com/scverse/scvi-tools @ 2fc9d5dae43b7fd615d3b30f9f7d9db9f659f712
 Used in: scvi-nb-loglik, scvi-zinb-loglik
 File: LICENSE
@@ -2500,6 +3524,33 @@ SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
 CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
 OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+==============================================================================
+https://github.com/shaham-lab/UnicornNet @ 61b22f54a1da62fed46a6647f3ce56162829a8e9
+Used in: unicorn-unimodal-ot
+File: LICENSE
+------------------------------------------------------------------------------
+MIT License
+
+Copyright (c) 2026 Guy Ben Razon, Daniel Bazar, Jonathan Svirsky, Uri Shaham
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
 
 ==============================================================================
 https://github.com/state-spaces/mamba @ e9594ce1c732d97440f0332fdc43170a2294dbfa
@@ -2707,6 +3758,41 @@ File: LICENSE
    WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
    See the License for the specific language governing permissions and
    limitations under the License.
+
+==============================================================================
+https://github.com/theislab/scvelo @ f63c0e70596ced2f1bee8cf07e8ab66037cf86b2
+Used in: scvelo-steady-state-gamma
+File: LICENSE
+------------------------------------------------------------------------------
+BSD 3-Clause License
+
+Copyright (c) 2018, Theis Lab
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+
+* Redistributions of source code must retain the above copyright notice, this
+  list of conditions and the following disclaimer.
+
+* Redistributions in binary form must reproduce the above copyright notice,
+  this list of conditions and the following disclaimer in the documentation
+  and/or other materials provided with the distribution.
+
+* Neither the name of the copyright holder nor the names of its
+  contributors may be used to endorse or promote products derived from
+  this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE
+FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
+CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
+OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ==============================================================================
 https://github.com/xfactlab/orpo @ 208d2d648068e700cbb1ae0e8320b1dc99b014ec
