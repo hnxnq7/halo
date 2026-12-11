@@ -41,7 +41,7 @@ def main() -> None:
         model, split, seed, r = job
         if not r.get("response"):
             return job, r["pass"], False
-        res = run_candidate(extract_code(r["response"]), build(specs[split][r["id"]], seed=seed))
+        res = run_candidate(extract_code(r["response"]), build(specs[split][r["id"].split("@")[0]], seed=seed))
         return job, r["pass"], res.all_passed
 
     changed, n = [], 0

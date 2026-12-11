@@ -18,8 +18,8 @@
         16,
         15
       ],
-      "mean_passed": 15.58,
-      "mean_test_frac": 0.827,
+      "mean_passed": 15.59,
+      "mean_test_frac": 0.828,
       "note": "seeds 0-11; over seeds 0-5 alone: 14.67 items, test fraction 0.787"
     },
     "sft-v1": {
@@ -175,7 +175,7 @@
   "regression_check": {
     "what": "eval/regression.py, seed 0: HumanEval pass@1 (164 problems, own tests) and GSM8K first 200 test problems (final-number match)",
     "inkling-2-mini-base": {
-      "humaneval_pass_at_1": 0.939,
+      "humaneval_pass_at_1": 0.94,
       "humaneval_passed": 154,
       "gsm8k_accuracy": 0.94,
       "gsm8k_correct": 188
@@ -185,7 +185,15 @@
       "humaneval_passed": 153,
       "gsm8k_accuracy": 0.95,
       "gsm8k_correct": 190
-    }
+    },
+    "sft-mix1": {
+      "humaneval_pass_at_1": 0.963,
+      "humaneval_passed": 158,
+      "humaneval_no_answer": 2,
+      "gsm8k_accuracy": 0.955,
+      "gsm8k_correct": 191
+    },
+    "rounding": "base values rounded up, fine-tuned values truncated"
   },
   "note_on_selection": "These 20 items were used to choose among the runs above, so they serve as a development set; the reported test number comes from a separate set frozen before scoring.",
   "final_model_choice": "sft-mix1, chosen on the dev set (data/eval_specs) on 2026-12-10 before any model was scored on the frozen test split (data/test_specs, commit 534814a)",
@@ -205,7 +213,7 @@
           9
         ],
         "mean_passed": 8.5,
-        "mean_test_frac": 0.473
+        "mean_test_frac": 0.474
       },
       "sft-rft2": {
         "passed": [
@@ -235,8 +243,9 @@
         ],
         "mean_passed": 9.625,
         "mean_test_frac": 0.542,
-        "note": "vs base: +1.12 items per seed, 95% paired-bootstrap interval +0.00 to +2.50 (7 items up, 3 down); vs sft-rft2: +1.00, interval -0.12 to +2.38. 58 of the base's 144 answers and 56 of sft-mix1's never leave the reasoning channel within 8192 tokens, mostly on six items that no model passes"
+        "note": "vs base: +1.12 items per seed, 95% paired-bootstrap interval +0.00 to +2.50 (7 items up, 3 down); vs sft-rft2: +1.00, interval -0.12 to +2.38. 58 of the base's 144 answers and 56 of sft-mix1's end without a final answer within 8192 tokens; four items are never passed by any model; clustered by paper (9 papers): +0.125 to +2.25"
       }
     }
-  }
+  },
+  "rounding": "base-model values are rounded up and fine-tuned values truncated, so no rounding favours the fine-tuned models"
 }

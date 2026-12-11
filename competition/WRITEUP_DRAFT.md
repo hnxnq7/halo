@@ -51,12 +51,13 @@ model once, on seeds 0-7.
 
 | Model | Passed per seed (of 18) | Mean | Mean fraction of tests passed |
 |---|---|---|---|
-| Inkling-2-Mini | 7, 11, 7, 9, 9, 8, 8, 9 | 8.50 | 0.473 |
-| Implement rows only | 8, 10, 9, 8, 8, 8, 10, 8 | 8.62 | 0.484 |
-| paper2code (ours) | 10, 10, 8, 11, 9, 8, 10, 11 | 9.62 | 0.542 |
+| Inkling-2-Mini | 7, 11, 7, 9, 9, 8, 8, 9 | 8.500 | 0.474 |
+| Implement rows only | 8, 10, 9, 8, 8, 8, 10, 8 | 8.625 | 0.484 |
+| paper2code (ours) | 10, 10, 8, 11, 9, 8, 10, 11 | 9.625 | 0.542 |
 
-Paired bootstrap over items, against the base: +1.12 items per seed, 95% interval +0.00 to +2.50 (3.9% of resamples
-at or below zero). The Implement rows alone barely moved the score; the gain came when the Explain rows joined them,
+Paired bootstrap over items, against the base: +1.125 items per seed, 95% interval +0.00 to +2.50 (3.9% of resamples
+at or below zero); clustered by paper, +0.125 to +2.25. Half the gain comes from one item (rcwa-normal-tensor, 2 to 6
+of 8). The Implement rows alone barely moved the score; the gain came when the Explain rows joined them,
 though against the Implement-only model the interval is -0.12 to +2.38.
 
 **Development set.** 20 functions from seven late-2026 papers (DiffusionPOND, OPSE, MACaQ, Level of Detail
@@ -65,12 +66,15 @@ release for 16 items, on Nov 10-19 for 4), seeds 0-11. We used it to choose amon
 
 | Model | Mean passed per seed (of 20) | Mean fraction of tests passed |
 |---|---|---|
-| Inkling-2-Mini | 15.58 | 0.827 |
+| Inkling-2-Mini | 15.59 | 0.828 |
 | Implement rows only | 16.25 | 0.857 |
 | paper2code (ours) | 16.66 | 0.875 |
 
-No paper is shared between training and either held-out set, and no 13-token sequence of held-out code appears in the
-training code.
+No paper is shared between training and either held-out set. The largest 13-token overlap between held-out and
+training code is 0.1%, all of it docstring separator lines in nine science specs that sft-mix1 did not train on.
+
+**General ability** (no regression): HumanEval pass@1 0.940 → 0.963 (164 problems) and GSM8K accuracy 0.940 → 0.955
+(first 200 test problems), base → this model, seed 0 (`eval/regression.py`).
 
 ## How to reproduce
 
@@ -98,6 +102,6 @@ Both run in `public.ecr.aws/whitecircle/halo:vllm-0.34.0rc1.dev1133` on one 96 G
 ## Limits
 
 - Small held-out sets: the test gain is about one item and its interval reaches zero.
-- About 40% of test answers, from the base and from our model alike, are still reasoning when the 8192-token budget
-  runs out, mostly on six items no model passes.
+- About 40% of test answers, from the base and from our model alike, end without a final answer within the
+  8192-token budget; four test items are never passed by any model.
 - Single Python functions, not whole repositories.
