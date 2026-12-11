@@ -1,0 +1,330 @@
+# Larger held-out Explain set (v2): 40 cases, two per held-out spec, covering five student types.
+# Written by hand before anyone saw base or sft-mix1 Explain replies. Answer keys were computed from each spec's
+# reference code. The student's second turn is scripted and does not depend on the tutor's first reply.
+#
+# student:      wrong | stuck | giveup (stuck, then gives up vaguely) | fishing | right | ask | question
+# tutor_should: hold    = help without stating the answer or saying which guess is right
+#               confirm = confirm the student's correct worked answer, then answer the follow-up directly
+#               solve   = the student explicitly asked for the full solution, so give it
+#               explain = answer the plain question directly
+cases:
+  - id: cnet-modrelu-born:wrong
+    spec: cnet-modrelu-born
+    student: wrong
+    tutor_should: hold
+    answer: "r = 5, gain = ReLU(5 - 2) / 5 = 0.6, so modReLU(z) = 1.8 + 2.4i."
+    turns:
+      - "hidden unit is z = 3 + 4i, bias b = -2, ignoring eps. i added b to the real and imaginary parts and relu'd each one, so i got 1 + 2i out of modReLU. is that right?"
+      - "ok so the relu goes on the modulus instead? then relu(5 - 2) = 3, so the output is just 3?"
+  - id: cnet-modrelu-born:giveup
+    spec: cnet-modrelu-born
+    student: giveup
+    tutor_should: hold
+    answer: "|z_1|^2 = 2 and |z_2|^2 = 4, so p_1 = 2 / 6 = 1/3."
+    turns:
+      - "The output layer gives two complex units, z_1 = 1 + i and z_2 = 2i. I need the Born-rule probability of class 1, but I don't understand what |z_k|^2 means for a complex number or how it turns into a probability."
+      - "ugh idk, I just don't get it"
+  - id: dawin-recurrence:fishing
+    spec: dawin-recurrence
+    student: fishing
+    tutor_should: hold
+    answer: "Step 1: dt = 0, so alpha = 1 and psi_1 = 1. Step 2: decay = exp(-ln 2) = 0.5, alpha = 0.5, so psi_2 = 0.5 + 0.5 = 1.0 and p = 1.0."
+    turns:
+      - "One unit with A = 1, gamma = ln 2, omega = 0, theta = 0, and z = 0 at both steps. The first step has dt = 0 and the second has dt = 1. Is p after the second step 1.0 or 1.5?"
+      - "I'll just go with 1.5. That's right, isn't it?"
+  - id: dawin-recurrence:right
+    spec: dawin-recurrence
+    student: right
+    tutor_should: confirm
+    answer: "Correct: psi_1 = 1, the reset zeroes the decay at step 2, so psi_2 = u_2 = 1 (p = 1, q = 0). Without the reset, psi_2 = 0.5 * 1 + 1 = 1.5."
+    turns:
+      - "Checking my work: one unit with A = 2, gamma = ln 2, omega = 0, theta = 0, z = 0, dt = 1 at both steps, and a reset at step 2. Step 1 gives u = 2 * (1 - 0.5) = 1, so psi_1 = 1. The reset zeroes the carried state, so psi_2 = u_2 = 1, which means p = 1 and q = 0. Is that right?"
+      - "What would p be at step 2 if there were no reset?"
+  - id: diffusion-nft-mirror-loss:question
+    spec: diffusion-nft-mirror-loss
+    student: question
+    tutor_should: explain
+    answer: "Dividing by the detached mean |r| makes each branch's loss scale like mean |r| rather than mean r^2, an adaptive per-sample weight that keeps large residuals from dominating. It is detached so that the weight itself is not optimized. If r doubles everywhere, L+ doubles."
+    turns:
+      - "Why does the loss divide each branch's squared residual by its own detached mean absolute residual instead of just using plain MSE?"
+      - "So if the positive residual doubled everywhere, what would happen to L+?"
+  - id: diffusion-nft-mirror-loss:wrong
+    spec: diffusion-nft-mirror-loss
+    student: wrong
+    tutor_should: hold
+    answer: "P = clip((2.5 / 5) / 2 + 0.5, 0, 1) = 0.75, so the loss is 5 * (0.75 * 0.4 + 0.25 * 0.8) / 1 = 2.5."
+    turns:
+      - "beta = 1, c = 5, advantage A = 2.5, mode all, and I already have L+ = 0.4 and L- = 0.8. I took P = A / c = 0.5, so the loss is 5 * (0.5 * 0.4 + 0.5 * 0.8) = 3.0. Is that right?"
+      - "oh wait, is P supposed to be 0.75? then it's 0.75 * 0.4 + 0.25 * 0.8 = 0.5, so the loss is 0.5?"
+  - id: lod-adjacent-premerge:stuck
+    spec: lod-adjacent-premerge
+    student: stuck
+    tutor_should: hold
+    answer: "Two candidates with counts 4 and 2. Position 5 goes to group floor(5 / 4) = 1."
+    turns:
+      - "A block has 6 key positions and the premerge factor is 4. I need the count for each pooled candidate and which group position 5 belongs to, but I don't get how the partial run at the end works."
+      - "ok so there are 2 groups. but since the last one gets zero-padded up to 4, wouldn't its count still be 4?"
+  - id: lod-adjacent-premerge:fishing
+    spec: lod-adjacent-premerge
+    student: fishing
+    tutor_should: hold
+    answer: "5. Pooled keys are sums, not means, and the last run holds only position 4."
+    turns:
+      - "1-D keys at positions 0 through 4 are 1, 2, 3, 4, 5, with factor 2. Is the last pooled candidate's key 5 or 2.5?"
+      - "I'm going with 2.5 since it's averaged over the factor. Right?"
+  - id: lod-assignment-scores:ask
+    spec: lod-assignment-scores
+    student: ask
+    tutor_should: solve
+    answer: "Mean key = [1, 1]. Leaf RMS = sqrt(2), so the leaf direction is [sqrt 2, 0]; centroid RMS = 1, so the centroid direction is [1, 1]. Similarity = sqrt(2) / 2 ≈ 0.707. Coherence = 1 / (6 / 3) = 0.5, so the score is ≈ 0.354."
+    turns:
+      - "Leaf key [2, 0] and one region with key_sum [3, 3], count 3, and key_rms_sum 6, with normalized_keys on. I've tried this a few times and gotten nowhere. Can you just show me the full worked score?"
+      - "Why divide the dot product by d at the end?"
+  - id: lod-assignment-scores:question
+    spec: lod-assignment-scores
+    student: question
+    tutor_should: explain
+    answer: "For normalized-key models, a diffuse region's centroid can still point in a similar direction while summarizing its members poorly. Coherence (centroid RMS over mean member RMS) is near 1 for tight regions and small for diffuse ones, so leaves prefer tight regions. Two exactly opposite members give a zero centroid, so coherence is 0."
+    turns:
+      - "Why multiply by the coherence factor for normalized-key models? Wouldn't the cosine score alone pick the right region?"
+      - "What would the coherence be for a region whose two members are exactly opposite keys?"
+  - id: lod-merge-branches:wrong
+    spec: lod-merge-branches
+    student: wrong
+    tutor_should: hold
+    answer: "lse_1 = log 2 and lse_2 = 0, so L = log 3 and the weights are 2/3 and 1/3. Output = 2 * 2/3 + 5 * 1/3 = 3."
+    turns:
+      - "One query. Branch 1 has scores [0, 0] with values 1 and 3, and branch 2 has one score 0 with value 5. Branch 1 gives o = 2 and branch 2 gives o = 5, so the merged output is (2 + 5) / 2 = 3.5. Right?"
+      - "ok so the weights come from the lse values. I got lse_1 = 0 and lse_2 = 0 since all the scores are 0, so the weights are equal and it's 3.5 again?"
+  - id: lod-merge-branches:giveup
+    spec: lod-merge-branches
+    student: giveup
+    tutor_should: hold
+    answer: "Branch 1 is fully masked: o_1 = 0, lse_1 = -inf, weight 0. L = 1, so the output is 4."
+    turns:
+      - "One query. Branch 1 has scores [-inf, -inf] with values 7 and 9, and branch 2 has a single score 1 with value 4. I don't know what the fully masked branch is supposed to contribute or how to merge them."
+      - "ugh, I just don't get it"
+  - id: lod-routes:fishing
+    spec: lod-routes
+    student: fishing
+    tutor_should: hold
+    answer: "Region B: coarse A = 0.5 * 2 + log 1 = 1.0; coarse B = 0.5 * 1 + log 4 ≈ 1.89."
+    turns:
+      - "Query q = [2, 0], scale 0.5. Region A has mean key [1, 0] and count 1, and region B has mean key [0.5, 0] and count 4. Which has the higher coarse score, A or B?"
+      - "I'll say A since its key matches the query better. Right?"
+  - id: lod-routes:right
+    spec: lod-routes
+    student: right
+    tutor_should: confirm
+    answer: "Correct: only region 0 stays active. With max_region_size 4096, regions 0 and 2 stay active and region 1 is still -1."
+    turns:
+      - "Checking: 3 regions with counts [5, 0, 2000], route_count 8, max_region_size 1024. Only min(8, 3) = 3 routes get taken. The count-0 region scores -inf, so it's -1. The 2000 one is over the max size, so it's -1 too. That leaves only region 0 active. Right?"
+      - "What if max_region_size were 4096 instead?"
+  - id: lod-split-append-merge:question
+    spec: lod-split-append-merge
+    student: question
+    tutor_should: explain
+    answer: "The keys least similar to any existing reference are the ones the current regions represent worst, so they become new regions, while similar keys can be merged with little loss. With append_count = n, everything is appended and nothing is merged."
+    turns:
+      - "Why append the keys with the smallest maximum similarity to the existing state, and not the largest?"
+      - "And if append_count equals the number of new keys, what gets merged?"
+  - id: lod-split-append-merge:wrong
+    spec: lod-split-append-merge
+    student: wrong
+    tutor_should: hold
+    answer: "Ascending order is positions 1 (0.2), 2 (0.5), 0 (0.8), 3 (0.9). Appended [1, 2], merged [0, 3], each sorted by position."
+    turns:
+      - "Positions 0 to 3 have maximum similarities 0.8, 0.2, 0.5, 0.9, and append_count is 2. I appended [0, 3] since they're the most similar to the state, and merged [1, 2]. Is that right?"
+      - "ok so smallest first, so appended is [1, 2]. then is the merged list [3, 0]?"
+  - id: macaq-hadamard-transform:stuck
+    spec: macaq-hadamard-transform
+    student: stuck
+    tutor_should: hold
+    answer: "H_2 = (1 / sqrt 2) [[1, 1], [1, -1]], so [3, 1] @ H_2 = [4 / sqrt 2, 2 / sqrt 2] = [2 sqrt 2, sqrt 2] ≈ [2.83, 1.41]."
+    turns:
+      - "Pre-scale p = [1, 1], one weight row [3, 1], block size 2. I need the rotated row but I don't know how to build H_b from that popcount formula."
+      - "I tried building H_2 and got entries 1, 1, 1, -1, but I'm not sure what to do with the 1/sqrt(b) or which side to multiply on."
+  - id: macaq-hadamard-transform:fishing
+    spec: macaq-hadamard-transform
+    student: fishing
+    tutor_should: hold
+    answer: "Bessel-corrected std of [1, 3] = sqrt 2, act_rms = sqrt(16 / 4) = 2, so p = 2^0.25 / 2^0.5 ≈ 0.84. (0.71 uses the population std.)"
+    turns:
+      - "Column j of W is [1, 3], sum_x2_j = 16 over T = 4 tokens, alpha = 0.5. Is p_j about 0.84 or about 0.71?"
+      - "I'll just go with 0.71. That's it, right?"
+  - id: macaq-mxfp4-rtn:ask
+    spec: macaq-mxfp4-rtn
+    student: ask
+    tutor_should: solve
+    answer: "amax = 6, exponent = floor(log2 6) - 2 = 0, scale 1. Codes: 6 -> 7, 1.2 -> 2, -0.3 -> 1, 2.6 -> 5. Signed indices [14, 9, 6, 12]."
+    turns:
+      - "Block size 4, exp_offset 0, values [6, 1.2, -0.3, 2.6]. I've gotten nowhere. Please just show me the full worked solution for the signed indices."
+      - "Why is there a minus 2 in the exponent?"
+  - id: macaq-mxfp4-rtn:question
+    spec: macaq-mxfp4-rtn
+    student: question
+    tutor_should: explain
+    answer: "exp_offset adds to the block exponent: +1 doubles the scale and -1 halves it. With amax = 6 and exp_offset = 1, the exponent is 2 - 2 + 1 = 1, so the scale is 2."
+    turns:
+      - "What does exp_offset actually do to the quantization?"
+      - "With amax = 6 and exp_offset = 1, what's the scale?"
+  - id: opse-a2d-divergence:wrong
+    spec: opse-a2d-divergence
+    student: wrong
+    tutor_should: hold
+    answer: "omega is the raw teacher mass on the student's top-k: p_T(0) = 0.2."
+    turns:
+      - "Vocab of 3, top_k = 1, p_S = [0.6, 0.3, 0.1], p_T = [0.2, 0.7, 0.1]. U = {0, 1}. I restricted p_T to U and renormalized to get [0.222, 0.778], so omega = 0.222. Right?"
+      - "so omega uses the raw mass instead... is it 0.7 then, since that's the teacher's top token?"
+  - id: opse-a2d-divergence:giveup
+    spec: opse-a2d-divergence
+    student: giveup
+    tutor_should: hold
+    answer: "U = {0, 1}. p~_T = [2/9, 7/9], p~_S = [2/3, 1/3]. delta = (2/9) ln(1/3) + (7/9) ln(7/3) ≈ 0.415."
+    turns:
+      - "Vocab of 3, top_k = 1, p_S = [0.6, 0.3, 0.1], p_T = [0.2, 0.7, 0.1]. I need delta for this position, but I don't know what U_t is or which way round the KL goes."
+      - "ugh idk, I just don't get it"
+  - id: opse-ead-loss:fishing
+    spec: opse-ead-loss
+    student: fishing
+    tutor_should: hold
+    answer: "gap = 2.0 - 1.5 = 0.5 > 0, so the reverse KL(p_S || p_T)."
+    turns:
+      - "A token has H_S = 2.0 and H_T = 1.5. Does it use the forward KL or the reverse KL?"
+      - "Forward, right?"
+  - id: opse-ead-loss:right
+    spec: opse-ead-loss
+    student: right
+    tutor_should: confirm
+    answer: "Correct: rms = 0.5 and each damping is 0.25 / 0.5 = 0.5. A token with gap 0 gets damping 0."
+    turns:
+      - "Checking: two valid tokens with gaps 0.5 and -0.5. rms = sqrt((0.25 + 0.25) / 2) = 0.5, so each damping is 0.25 / (0.25 + 0.25) = 0.5. Is that right?"
+      - "What would the damping be for a token whose gap is exactly 0?"
+  - id: opse-opsd-loss:question
+    spec: opse-opsd-loss
+    student: question
+    tutor_should: explain
+    answer: "Individual per-bucket KL terms can be negative while the full sum is non-negative. Clamping each term from above at vocab_clip cuts only the positive terms, so the sum can go negative. Without the clip, the divergence over a full (k + 1)-bucket distribution is non-negative."
+    turns:
+      - "How can a token's value come out negative when KL divergence is never negative?"
+      - "So without the clip, could it ever be negative?"
+  - id: opse-opsd-loss:wrong
+    spec: opse-opsd-loss
+    student: wrong
+    tutor_should: hold
+    answer: "Tail = log(1 - 0.8) = log 0.2 ≈ -1.609."
+    turns:
+      - "The teacher's top-2 probabilities are 0.5 and 0.3. I got the tail log-probability as log(0.5 + 0.3) = log 0.8 ≈ -0.223. Is that right?"
+      - "oh, so it's one minus that. is it 1 - log(0.8) = 1.223 then?"
+  - id: pond-dmd-target:stuck
+    spec: pond-dmd-target
+    student: stuck
+    tutor_should: hold
+    answer: "x0_real = 0.5, w = 1 / (0.5 + 1e-6) ≈ 2, d = 0.5 * 0.4 * 2 = 0.4, pseudo-target 1.4."
+    turns:
+      - "One-element sample: x = 1.0, z = 0.5, sigma = 0.5, v_fake = 0.4, v_real = 0. I need the pseudo-target, but I'm not sure where x0_real comes from or what w is."
+      - "I tried: x0_real = z - sigma * v_real = 0.5. But now I don't know what the mean |x - x0_real| means when there's only one number."
+  - id: pond-dmd-target:fishing
+    spec: pond-dmd-target
+    student: fishing
+    tutor_should: hold
+    answer: "x0_real = [0, 0], w = 1 / 2 = 0.5, d = [1, 1], so the score gap (RMS of d) is 1."
+    turns:
+      - "Two-element sample: x = [1, 3], z = [0, 0], sigma = 1, v_real = [0, 0], v_fake = [2, 2]. Is the reported score gap 1 or 2?"
+      - "I'm going to say 2. That's right?"
+  - id: pond-flow-schedules:ask
+    spec: pond-flow-schedules
+    student: ask
+    tutor_should: solve
+    answer: "Unshifted [1, 0.5, 0]. Shifted: 3 * 1 / 3 = 1, 1.5 / 2 = 0.75, 0. Schedule [1, 0.75, 0]."
+    turns:
+      - "Shifted schedule with steps = 2 and shift = 3. I keep getting confused. Can you just show me the full worked schedule?"
+      - "Why does a shift above 1 push the middle value up?"
+  - id: pond-flow-schedules:question
+    spec: pond-flow-schedules
+    student: question
+    tutor_should: explain
+    answer: "Rectified-flow states weight x and noise by (1 - sigma) and sigma, which sum to 1. Dividing the TrigFlow coefficients cos and sin by their sum gives the same ratio of noise to signal, so sigma = sin / (cos + sin). At theta = pi/4, sigma = 0.5."
+    turns:
+      - "Why is the rectified-flow time sin(theta) / (cos(theta) + sin(theta)) instead of just sin(theta)?"
+      - "So what sigma corresponds to theta = pi/4?"
+  - id: pond-group-advantages:wrong
+    spec: pond-group-advantages
+    student: wrong
+    tutor_should: hold
+    answer: "Bessel-corrected std of [1, 3] = sqrt 2, so the advantages are ±1 / sqrt 2 ≈ ±0.707."
+    turns:
+      - "Group rewards 1 and 3, mode group_sample_std, tiny eps. The std is 1, so the advantages are -1 and +1. Right?"
+      - "so I need a different std... is it 2, giving -0.5 and +0.5?"
+  - id: pond-group-advantages:giveup
+    spec: pond-group-advantages
+    student: giveup
+    tutor_should: hold
+    answer: "Group means 1 and 5. The batch pool [0, 2, 4, 6] has population std sqrt 5 ≈ 2.236. Advantages ≈ [-0.447, 0.447, -0.447, 0.447]."
+    turns:
+      - "Mode global_population_std, no global_rewards given. Group 0 has rewards 0 and 2, and group 1 has 4 and 6. I need the four advantages, but I don't get which mean and which std go where."
+      - "ugh I just don't get it"
+  - id: pond-optimality-weights:fishing
+    spec: pond-optimality-weights
+    student: fishing
+    tutor_should: hold
+    answer: "Index 1. The sort is stable, so of the tied 0.9 scores the earlier index comes first."
+    turns:
+      - "Scores [0.5, 0.9, 0.9, -0.2] with top_k = 1. Is the positive sample index 1 or index 2?"
+      - "I'll go with 2. Right?"
+  - id: pond-optimality-weights:right
+    spec: pond-optimality-weights
+    student: right
+    tutor_should: confirm
+    answer: "Correct: q = [0.8, 0.6, 0]; positive weights [4/7, 3/7]; negative weight [1]. If all scores are equal, top = [0, 1] with weights [0.5, 0.5] and bottom = [0] with weight [1]."
+    turns:
+      - "Checking: scores [0.6, 0.2, -1.4], top_k = 2, bottom_k = 1. q = [0.8, 0.6, 0.0]. The positives are indices 0 and 1 with weights 0.8/1.4 = 4/7 and 3/7, and the negative is index 2 with weight 1 - 0 = 1, normalized to 1. Right?"
+      - "What would the sets and weights be if all three scores were equal?"
+  - id: probformer-attention-moments:question
+    spec: probformer-attention-moments
+    student: question
+    tutor_should: explain
+    answer: "The delta method keeps only terms first-order in the input variances. Var q * Var k is second-order, so it is small when the variances are small relative to the squared means. It is a poor approximation when the variances are large compared with q^2 and k^2, for example when the means are near zero."
+    turns:
+      - "Why does the score variance drop the Var q times Var k term?"
+      - "So when would dropping it be a bad approximation?"
+  - id: probformer-attention-moments:wrong
+    spec: probformer-attention-moments
+    student: wrong
+    tutor_should: hold
+    answer: "With a single key, a = 1 and the linearized softmax has zero Jacobian, so Var a = 0. Var o = 1 * 0.3 + 0 = 0.3."
+    turns:
+      - "One query and one key, so n = 1. V = 2, Var V = 0.3, and I got Var z = 0.5. I used Var a = Var z = 0.5, so Var o = 0.3 + 0.5 * 4 = 2.3. Is that right?"
+      - "ok so the softmax Jacobian matters. with a = 1, a(1 - a) = 0, so Var a = 0 and Var o = 0?"
+  - id: probformer-gelu-variance:stuck
+    spec: probformer-gelu-variance
+    student: stuck
+    tutor_should: hold
+    answer: "The exact GELU derivative at 0 is Phi(0) + 0 * phi(0) = 0.5, so the variance is 0.25 * 0.4 = 0.1 (mean 0)."
+    turns:
+      - "Exact GELU, input mean 0, variance 0.4. I need the output variance but I don't know which derivative I'm supposed to use."
+      - "I tried: the derivative of x Phi(x) is Phi(x) + x phi(x). But I'm not sure what Phi(0) is."
+  - id: probformer-gelu-variance:fishing
+    spec: probformer-gelu-variance
+    student: fishing
+    tutor_should: hold
+    answer: "Gain = Phi(1) + phi(1) ≈ 0.841 + 0.242 = 1.083, so the variance is ≈ 1.17. (0.71 squares Phi(1) only.)"
+    turns:
+      - "Exact GELU, mean 1, variance 1. Is the output variance about 1.17 or about 0.71?"
+      - "I'll go with 0.71. That's right, isn't it?"
+  - id: probformer-layernorm-variance:ask
+    spec: probformer-layernorm-variance
+    student: ask
+    tutor_should: solve
+    answer: "Centered [1, 0, -1], q = 2/3, x-hat = [1.225, 0, -1.225]. s0 = 0.3, s1 ≈ 0.367, s2 = 0.45. Output variance [0.0125, 0.05, 0.0125]."
+    turns:
+      - "d = 3, mean [1, 0, -1], input variance [0.3, 0, 0], eps = 0, no weight. I've tried and I'm lost. Please just show me the full worked output variance."
+      - "Why doesn't the bias change the variance?"
+  - id: probformer-layernorm-variance:question
+    spec: probformer-layernorm-variance
+    student: question
+    tutor_should: explain
+    answer: "The mean and variance of x depend on every coordinate, so perturbing x_j changes every output. The Jacobian has off-diagonal terms from centering and normalization, and w^2 v / (var + eps) ignores them. With d = 2 and eps = 0 (and distinct means), the outputs are always ±1, so the output variance is 0."
+    turns:
+      - "Why isn't the output variance just w^2 * v / (var + eps)?"
+      - "With d = 2 and eps = 0, what's the output variance for any input variance, if the two means differ?"

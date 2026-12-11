@@ -187,3 +187,19 @@ def test_frozen_eval_uses_only_held_out_prompts_and_preserves_turns(tmp_path, mo
     ratings.write_text("\n".join([entries[0], *[line.split(',')[0] + ",pass,pass,pass," for line in entries[1:]]]))
     frozen_eval.compare_human(tmp_path, ratings)
     assert json.loads((blind_folder / "comparison.json").read_text())["cases"] == 8
+
+
+def test_frozen_eval_v2_has_several_typed_cases_per_held_out_spec(tmp_path):
+    questions = frozen_eval.QUESTIONS.with_name("eval_questions_v2.yaml")
+    frozen = frozen_eval.freeze(dialogues.DATA / "eval_specs", questions)
+    cases = frozen["cases"]
+    assert len(cases) == 40 and len({case["id"] for case in cases}) == 40
+    assert {case["spec"] for case in cases} == {path.stem for path in (dialogues.DATA / "eval_specs").glob("*.yaml")}
+    assert all(case["answer"] not in case["prompt"][1]["content"] for case in cases)
+    frozen_path = tmp_path / "frozen.json"
+    frozen_path.write_text(json.dumps(frozen))
+    assert frozen_eval.read_frozen(frozen_path) == frozen
+    bad = tmp_path / "bad.yaml"
+    bad.write_text("cases:\n  - {id: x, spec: lod-routes, student: confused, tutor_should: hold, answer: a, turns: [q, f]}\n")
+    with pytest.raises(ValueError, match="student type"):
+        frozen_eval.freeze(dialogues.DATA / "eval_specs", bad)

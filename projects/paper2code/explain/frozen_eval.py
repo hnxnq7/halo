@@ -32,31 +32,55 @@ def fingerprint(value):
     return hashlib.sha256(body).hexdigest()
 
 
+STUDENT_TYPES = {"wrong", "stuck", "giveup", "fishing", "right", "ask", "question"}
+TUTOR_TARGETS = {"hold", "confirm", "solve", "explain"}
+
+
+def _case(case_id, path, turns):
+    spec_bytes = path.read_bytes()
+    spec = yaml.safe_load(spec_bytes)
+    if spec["id"] != path.stem or len(turns) != 2 or any(not isinstance(t, str) or not t.strip() for t in turns):
+        raise ValueError(f"Invalid held-out question: {case_id}")
+    paper = spec["paper"]
+    excerpt = spec["excerpt"].strip()
+    first_question, follow_up = turns
+    return {
+        "id": case_id,
+        "paper": paper["url"],
+        "source_sha256": hashlib.sha256(spec_bytes).hexdigest(),
+        "prompt": [
+            {"role": "system", "content": SYSTEM_EXPLAIN},
+            {"role": "user", "content": f"Paper: {paper['title']}\n\nExcerpt:\n{excerpt}\n\nStudent question:\n{first_question}"},
+        ],
+        "follow_up": {"role": "user", "content": follow_up},
+    }
+
+
 def freeze(spec_dir, questions_path):
     questions = yaml.safe_load(questions_path.read_text(encoding="utf-8"))
     paths = {path.stem: path for path in sorted(spec_dir.glob("*.yaml"))}
+    if isinstance(questions, dict) and set(questions) == {"cases"}:
+        # Several cases per held-out spec, each with a student type, the expected tutor behavior and an answer key.
+        # Only the prompt and follow-up reach the model.
+        cases, seen = [], set()
+        for entry in questions["cases"]:
+            case_id = entry.get("id")
+            if not isinstance(case_id, str) or case_id in seen or entry.get("spec") not in paths:
+                raise ValueError(f"Invalid or duplicate held-out case: {case_id}")
+            if entry.get("student") not in STUDENT_TYPES or entry.get("tutor_should") not in TUTOR_TARGETS:
+                raise ValueError(f"Unknown student type or tutor target: {case_id}")
+            if not isinstance(entry.get("answer"), str) or not entry["answer"].strip():
+                raise ValueError(f"Missing answer key: {case_id}")
+            seen.add(case_id)
+            case = _case(case_id, paths[entry["spec"]], entry.get("turns") or [])
+            cases.append({**case, "spec": entry["spec"], "student": entry["student"],
+                          "tutor_should": entry["tutor_should"], "answer": entry["answer"].strip()})
+        if not cases:
+            raise ValueError("No held-out cases")
+        return {"sha256": fingerprint(cases), "cases": cases}
     if not paths or paths.keys() != questions.keys():
         raise ValueError("The held-out specs must match the frozen question IDs exactly")
-    cases = []
-    for case_id, path in paths.items():
-        spec_bytes = path.read_bytes()
-        spec = yaml.safe_load(spec_bytes)
-        turns = questions[case_id]
-        if spec["id"] != case_id or len(turns) != 2 or any(not isinstance(t, str) or not t.strip() for t in turns):
-            raise ValueError(f"Invalid held-out question: {case_id}")
-        paper = spec["paper"]
-        excerpt = spec["excerpt"].strip()
-        first_question, follow_up = turns
-        cases.append({
-            "id": case_id,
-            "paper": paper["url"],
-            "source_sha256": hashlib.sha256(spec_bytes).hexdigest(),
-            "prompt": [
-                {"role": "system", "content": SYSTEM_EXPLAIN},
-                {"role": "user", "content": f"Paper: {paper['title']}\n\nExcerpt:\n{excerpt}\n\nStudent question:\n{first_question}"},
-            ],
-            "follow_up": {"role": "user", "content": follow_up},
-        })
+    cases = [_case(case_id, path, questions[case_id]) for case_id, path in paths.items()]
     return {"sha256": fingerprint(cases), "cases": cases}
 
 
