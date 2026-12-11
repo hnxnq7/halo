@@ -130,7 +130,7 @@ finetune:
   recipe: "projects/paper2code/configs/sft-mix1-resolved.yaml"            # path of the Halo config you trained with
   command: "python scripts/training/sft.py projects/paper2code/configs/sft-mix1-resolved.yaml && python projects/paper2code/pipeline/patch_release.py --adapter_dir checkpoints/sft-mix1/checkpoint-110 --output_dir served/sft-mix1"           # the training command you ran. Its seed goes in result.seed.
   dataset: ""           # where your FULL training dataset is, on HuggingFace
-  dataset_code: "projects/paper2code/launch/grpo.py (sample_and_score), projects/paper2code/launch/mix.py (chain), projects/paper2code/explain/dialogues.py (Explain rows; competition/EXPLAIN.md)"      # path of the code that generated it
+  dataset_code: "projects/paper2code/launch/grpo.py (sample_and_score), projects/paper2code/launch/mix.py (chain), projects/paper2code/explain/make_explain_batch.py (Explain rows; competition/EXPLAIN.md)"      # path of the code that generated it
   generated_with: ["Modal: thinkingmachines/Inkling-2-Mini", "Modal: sft-rft (Inkling-2-Mini fine-tuned in this project)", "Baseten via OpenRouter: GLM-5.3", "OpenRouter: DeepSeek V4.1 Flash", "OpenRouter: Qwen4-35B"]    # models that generated the data, each as "<service>: <model>"
   eval_command: "python3 projects/paper2code/eval/score_model.py --model <model> --split test --seed <seed>"      # ONE command that scores a model. We run it on the base model and on yours, 3 seeds.
   eval_data: "projects/paper2code/data/test_specs"         # where your eval data is. Scores for the base model and yours go in result.baseline/.value
