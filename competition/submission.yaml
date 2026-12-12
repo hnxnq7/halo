@@ -125,11 +125,11 @@ optimization:
 # 5. Post-training tracks                                                                         (ft-* only)
 # ------------------------------------------------------------------------------------------------------------
 finetune:
-  checkpoint: ""        # HuggingFace repo with your checkpoint or adapter. Private while you work;
+  checkpoint: "hnxnq7/paper2code-inkling-2-mini"        # HuggingFace repo with your checkpoint or adapter. Private while you work;
                         # make it public for your final submission.
   recipe: "projects/paper2code/configs/sft-mix1-resolved.yaml"            # path of the Halo config you trained with
   command: "python scripts/training/sft.py projects/paper2code/configs/sft-mix1-resolved.yaml && python projects/paper2code/pipeline/patch_release.py --adapter_dir checkpoints/sft-mix1/checkpoint-110 --output_dir served/sft-mix1"           # the training command you ran. Its seed goes in result.seed.
-  dataset: ""           # where your FULL training dataset is, on HuggingFace
+  dataset: "hnxnq7/paper2code-inkling-2-mini-sft"           # where your FULL training dataset is, on HuggingFace
   dataset_code: "projects/paper2code/launch/grpo.py (sample_and_score), projects/paper2code/launch/mix.py (chain), projects/paper2code/explain/make_explain_batch.py (Explain rows; competition/EXPLAIN.md)"      # path of the code that generated it
   generated_with: ["Modal: thinkingmachines/Inkling-2-Mini", "Modal: sft-rft (Inkling-2-Mini fine-tuned in this project)", "Baseten via OpenRouter: GLM-5.3", "OpenRouter: DeepSeek V4.1 Flash", "OpenRouter: Qwen4-35B"]    # models that generated the data, each as "<service>: <model>"
   eval_command: "python3 projects/paper2code/eval/score_model.py --model <model> --split test --seed <seed>"      # ONE command that scores a model. We run it on the base model and on yours, 3 seeds.
@@ -143,8 +143,8 @@ finetune:
 # Every platform you list must also be in the "Platforms used" section of your writeup: what ran where, how
 # much, and why. A platform you don't disclose there can't count toward its partner's track.
 partner:
-  used: "Modal: every GPU job ran on Modal H200s as deployed apps launched with spawn (so they survive the client): serving and scoring with vLLM, sampling and test-filtering the training data, LoRA SFT and offline GRPO with Halo, folding adapters into the release, the Explain eval collection, and uploads to HuggingFace. See projects/paper2code/launch/."          # which partner platforms you used, and for what
-  url: ""           # where to look at what you built, for example a demo
+  used: "Modal: every GPU job ran on Modal H200s as deployed apps launched with spawn: serving and scoring with vLLM, sampling and test-filtering the training data, LoRA SFT and offline GRPO with Halo, folding adapters into the release, the Explain eval collection, and uploads to HuggingFace (projects/paper2code/launch/). Dec 5-11, 2026: $90.73 in total, $86.41 of it H200 time (about 17.3 H200-hours at $4.99/h), from Modal's billing report."          # which partner platforms you used, and for what
+  url: "https://huggingface.co/spaces/hnxnq7/paper2code"           # where to look at what you built, for example a demo
   video: ""
 
 # ------------------------------------------------------------------------------------------------------------
@@ -172,15 +172,16 @@ final_review: false
 #      https://huggingface.co/ address here. An archive under 10 MB can be committed instead: list its path,
 #      for example trajectories.tar.gz.
 trajectories: []
-builds_on: []       # anyone else's published work you reused. You only get credit for what you add on top.
-writeup: ""         # address of your writeup on your HuggingFace Space or on Lovable, open to anyone
+builds_on: ["Reference code of the 51 repositories pinned in projects/paper2code/data/*_specs, as listed with their licences in projects/paper2code/THIRD_PARTY_NOTICES.txt", "Explain rows generated with z-ai/glm-5.3 and checked with deepseek/deepseek-v4.1-flash-1017 and qwen/qwen4-35b-a3b"]       # anyone else's published work you reused. You only get credit for what you add on top.
+writeup: "https://huggingface.co/spaces/hnxnq7/paper2code"         # address of your writeup on your HuggingFace Space or on Lovable, open to anyone
                     # without signing in. Required with final_review: true. Keep it online until results
                     # are out. Cover: what you did and why, method, results, how to
                     # reproduce, third-party materials, your team lead (Team lead: @your-github-handle), and
                     # a "Platforms used" section.
 artifacts: ["projects/paper2code/results/"]       # paths with logs, traces or profiles
 agents:
-  - {name: "Claude Code", model: "Claude Opus 5.5"}          # coding agents used: - {name: "Claude Code", model: "..."}
+  - {name: "Claude Code", model: "Claude Opus 5.5"}
+  - {name: "OpenAI Codex", model: "gpt-6.2-sol"}          # coding agents used: - {name: "Claude Code", model: "..."}
 notes: "Headline: the frozen test set (data/test_specs), which eval_command scores. Paired bootstrap over items, this model vs the base: +1.125 items per seed, 95% interval +0.00 to +2.50; clustered by paper (9 papers): +0.125 to +2.25. Implement-only sft-rft2 scored 8.625. The 20-item development set (data/eval_specs, seeds 0-11, used to choose among about ten training variants; per-seed values in result.points) gave 15.59 for the base and 16.66 for this model. Five test items import scipy, which the stock vLLM image lacks; there score_model.py counts them as failed for every model. Without scipy the per-item files imply 8.125 for the base and 9.25 for this model (no passing answer on the other 13 items uses scipy). The Explain rows are about 26% of the trained tokens. On the development set this model left 9 of 240 answers without a final answer, against 22 for the base. The test harness compares outputs outside the sandbox (projects/paper2code/harness/sandbox.py); re-scoring all 1152 stored responses of the three models with it changed no verdict (results/rescore.py), and no training row contains harness strings. No regression on general tasks: HumanEval pass@1 0.940 to 0.963 and GSM8K (first 200) 0.940 to 0.955, seed 0. Every variant we trained is in projects/paper2code/results/eval_held_out.json."           #
 limitations: "Small held-out sets (18 test, 20 dev items) and a gain of about one item whose item-bootstrap interval reaches zero; half of the test gain comes from one item (rcwa-normal-tensor, 2/8 to 6/8). The contribution of the Explain rows over Implement-only training is uncertain (test interval -0.12 to +2.38). About 40% of test answers, from the base and from this model alike, end without a final answer within the 8192-token budget; 4 test items are never passed by any model. The eval image tag moved from Halo 1.3.0 to 1.3.1 during the project, so runs on different days may have used different builds; the three models' test runs used one deployed image. Single Python functions only, not whole repositories. The Explain rows were read in samples, not all by people, and Explain quality is not yet scored."     #
 # Name the exact model you worked on as `model` under `extra`, by its Hub ID: submissions are compared on the same

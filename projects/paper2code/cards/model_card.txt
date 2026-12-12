@@ -63,7 +63,7 @@ release for 16 items, on Nov 10-19 for 4), seeds 0-11. These items were used to 
 
 ## Evaluate
 
-From a checkout of the project's repository:
+From a checkout of the project's code (https://github.com/hnxnq7/halo, branch `work`):
 
 ```bash
 docker run --rm --gpus all -v "$PWD:/repo" -w /repo public.ecr.aws/whitecircle/halo:vllm-0.34.0rc1.dev1133 \

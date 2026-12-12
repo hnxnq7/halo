@@ -33,8 +33,9 @@ were written for this dataset, and no paper in it appears in the held-out develo
 
 Generated with:
 - Implement rows: Modal, `thinkingmachines/Inkling-2-Mini` (served on Halo's Inkling 2 vLLM image) and the first
-  fine-tuned checkpoint. The code that builds them is in `projects/paper2code/` of the project's repository
+  fine-tuned checkpoint. The code that builds them is in `projects/paper2code/` of https://github.com/hnxnq7/halo (branch `work`)
   (`launch/grpo.py`, `sample_and_score`).
-- Explain rows: GLM-5.3 (modified MIT licence) wrote the exercises, the students and the tutor replies, hosted on
-  Baseten through OpenRouter; DeepSeek V4.1 Flash and Qwen4-35B each had to pass every tutor reply. A sample of rows
-  was read by people; no blind human review of every row was done.
+- Explain rows: `z-ai/glm-5.3` (modified MIT licence) wrote the exercises, the students and the tutor replies, through
+  OpenRouter (served by Baseten); `deepseek/deepseek-v4.1-flash-1017` and `qwen/qwen4-35b-a3b`, through OpenRouter,
+  each had to pass every tutor reply. A sample of rows was read by people; no blind human review of every row was done.
+  The batch script is `projects/paper2code/explain/make_explain_batch.py`.

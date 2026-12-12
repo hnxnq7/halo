@@ -60,6 +60,11 @@ per-item files imply 8.125 → 9.25. Train with `configs/sft-mix1-resolved.yaml`
 
 <!-- Anyone else's published work you reused, with links, or "nothing". The same entries as builds_on. -->
 
+- Reference code of the 51 repositories pinned in `projects/paper2code/data/*_specs`, listed with their licences in
+  `projects/paper2code/THIRD_PARTY_NOTICES.txt`.
+- Explain rows generated with `z-ai/glm-5.3` and checked with `deepseek/deepseek-v4.1-flash-1017` and
+  `qwen/qwen4-35b-a3b`.
+
 ## Limits
 
 - Small held-out sets: the test gain is about one item, and its 95% interval (+0.00 to +2.50) reaches zero. Against
