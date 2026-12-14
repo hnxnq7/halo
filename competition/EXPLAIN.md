@@ -1,23 +1,20 @@
-# Paper2Code Explain handoff
+# Paper2Code Explain
 
 Explain trains Inkling-2-Mini to tutor students through paper excerpts. The submission uses the `sft-mix1` checkpoint. The two White Circle policies score grounding and premature solution disclosure. The training recipe uses supervised fine-tuning.
 
-## Training plan and open questions
-
-Updated December 11, 2026. Rachel and Claude own the Modal runs and model comparisons. Eric owns the Explain data handoff and blind grading.
+## Training data
 
 ### Starting point and training data
 
 - `sft-mix1` starts from `thinkingmachines/Inkling-2-Mini` and uses the [resolved Halo LoRA config](../projects/paper2code/configs/sft-mix1-resolved.yaml). The [mix launcher](../projects/paper2code/launch/mix.py) prepares 642 rows: the same 378 test-passing Implement rows used by `sft-rft2`, plus two copies of each of 132 Explain conversations. The team measured about 26% Explain assistant tokens after weighting. The Hugging Face training file has the reported SHA-256 prefix `8c86fc2a`.
 - The selected Explain export covers 35 training specs pinned at `a6485f73`. It has 103 conversations with two tutor replies and 29 with one, with reasoning retained in the assistant messages. Its SHA-256 is `9ab6e0fe28d3ef995ebc41d03e05b65929593a3193c869385f0460d6e3edf8cf`. The 44-row pilot was an earlier tooling check and contributed zero rows to `sft-mix1`.
-- GLM-5.3 (`z-ai/glm-5.3`) generated the exercises, student turns, and tutor replies through OpenRouter on Baseten. The workflow used `deepseek/deepseek-v4.1-flash-1017` and `qwen/qwen4-35b-a3b` through OpenRouter for independent solution checks and dialogue review. Both checkers had to accept each tutor reply. The exact batch script is [`explain/make_explain_batch.py`](../projects/paper2code/explain/make_explain_batch.py) (originally `make140.py`; only its paths, spec list and an `--export-only` flag changed). It needs `OPENROUTER_API_KEY`, and `--export-only` rebuilds the 132-row JSONL from the run's `conversations.jsonl` with SHA-256 `9ab6e0fe…`. Model outputs are sampled, so a fresh run makes a different batch. The generator commands below reproduce the earlier pilot workflow, not the selected batch.
+- GLM-5.3 (`z-ai/glm-5.3`) generated the exercises, student turns, and tutor replies through OpenRouter on Baseten. The workflow used `deepseek/deepseek-v4.1-flash-1017` and `qwen/qwen4-35b-a3b` through OpenRouter for independent solution checks and dialogue review. Both checkers had to accept each tutor reply. The exact batch script is [`explain/make_explain_batch.py`](../projects/paper2code/explain/make_explain_batch.py) (originally `make140.py`; only its paths, spec list and an `--export-only` flag changed). It needs `OPENROUTER_API_KEY`, and `--export-only` rebuilds the 132-row JSONL from the run's `conversations.jsonl` with SHA-256 `9ab6e0fe…`. Model outputs are sampled, so a fresh run makes a different batch. The generator commands below document the general workflow, used for the 44-row pilot; the selected batch came from `make_explain_batch.py`.
 - The [20 frozen Explain cases](#frozen-explain-evaluation) come from seven papers excluded from training. Implement's 20 development items informed model selection. The headline uses a separate [18-item frozen Implement test](../projects/paper2code/data/test_specs), pinned at `534814a` before scoring.
 
 ### Evaluation status
 
 - On the frozen Implement test, the mixed model averaged 9.625 of 18 passes per seed and base averaged 8.500 over seeds 0–7. The team reported a 95% interval of 0.00 to 2.50 items for the paired item bootstrap and 0.125 to 2.25 when resampling by paper. The interval versus the Implement-only `sft-rft2` model includes zero.
-- Claude collected base and mixed-model responses on all 20 frozen Explain cases with the same prompts and sampling settings. White Circle scoring awaits a working key. The six-answer policy calibration covers the fixtures. The held-out White Circle scores and blind human ratings are pending.
-- Rachel's team prepared the blinded export and is holding the A/B key until ratings are locked. Eric will freeze the larger Explain set before opening the export.
+- Base and mixed-model responses were collected on all 20 frozen Explain cases with the same prompts and sampling settings, seed 0. White Circle scores ([results](../projects/paper2code/results/explain_whitecircle.json)): grounded in 20 of 20 cases for both models; no premature full solution in 19 of 20 for base and 17 of 20 for `sft-mix1`. The policies were not checked against human ratings, and blind human ratings were not completed.
 
 ## Generate and review conversations
 

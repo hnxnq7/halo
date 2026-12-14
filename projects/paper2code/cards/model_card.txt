@@ -15,8 +15,9 @@ Made for the **White Circle Halo Competition** (track `ft-inkling`), trained wit
 [Halo](https://github.com/whitecircle/halo).
 
 This model takes an excerpt of a research paper (the algorithm, equation or loss in the paper's own terms) and a
-function signature, and writes the code that implements it. It also tutors: asked about a paper, it explains, gives
-hints instead of the full answer until the student asks for it, and stays within what the excerpt supports.
+function signature, and writes the code that implements it. It was also trained on tutoring conversations (hints before
+full answers, staying within the excerpt); on 20 frozen tutoring cases, White Circle's policies
+found no gain over the base (see Results).
 
 ## What changed
 
@@ -30,7 +31,7 @@ Halo's SFT (2 epochs, learning rate 5e-5) on two kinds of rows, reasoning kept:
   wrong, stuck, fishing for the answer, done, or just asking, on the same 35 algorithms.
 
 The adapter is folded into the release's weights, so this repository has the release's layout and serves on Halo's
-Inkling 2 vLLM image (`public.ecr.aws/whitecircle/halo:vllm-0.34.0rc1.dev1133`).
+Inkling 2 vLLM image (we served it from the tag `public.ecr.aws/whitecircle/halo:vllm-0.34.0rc1.dev1133`).
 
 ## Results
 
@@ -47,7 +48,9 @@ was scored on them and scored once, seeds 0-7. This model was chosen on the deve
 | this model | 10, 10, 8, 11, 9, 8, 10, 11 | 9.625 | 0.542 |
 
 Paired bootstrap over items, against the base: +1.125 items per seed, 95% interval +0.00 to +2.50 (3.9% of resamples at
-or below zero); clustered by paper: +0.125 to +2.25. Against the Implement-only model: +1.00, interval -0.12 to +2.38.
+or below zero); clustered by paper: +0.125 to +2.25. An exact sign-flip test over the 10 items whose pass count changed gives
+p = 0.078 one-sided, so the gain is not significant at 5%. With no packages installed, the 5 test items that import
+scipy fail for every model: 8.125 → 9.25. Against the Implement-only model: +1.00, interval -0.12 to +2.38.
 
 **Development set:** 20 functions from seven late-2026 papers (code first committed after Inkling-2-Mini's Nov 20
 release for 16 items, on Nov 10-19 for 4), seeds 0-11. These items were used to choose among training variants.
@@ -58,6 +61,8 @@ release for 16 items, on Nov 10-19 for 4), seeds 0-11. These items were used to 
 | Implement rows only | 16.25 | 0.857 |
 | this model | 16.66 | 0.875 |
 
+**Explain** (tutoring): White Circle's two Explain policies on the 20 frozen Explain cases (seed 0, one two-turn dialogue per case): every answer was judged grounded for both models (20 of 20); no premature full solution in 19 of 20 for the base and 17 of 20 for this model. By these policies the Explain rows did not improve tutoring; the policies were not checked against human ratings.
+
 **General ability** (no regression): HumanEval pass@1 0.940 → 0.963 (164 problems) and GSM8K accuracy 0.940 → 0.955
 (first 200 test problems), base → this model, seed 0 (`eval/regression.py`).
 
@@ -66,14 +71,14 @@ release for 16 items, on Nov 10-19 for 4), seeds 0-11. These items were used to 
 From a checkout of the project's code (https://github.com/hnxnq7/halo, branch `work`):
 
 ```bash
-docker run --rm --gpus all -v "$PWD:/repo" -w /repo public.ecr.aws/whitecircle/halo:vllm-0.34.0rc1.dev1133 \
+docker run --rm --gpus all -v "$PWD:/repo" -w /repo public.ecr.aws/whitecircle/halo:vllm-0.34.0rc1.dev1133-1.3.0 \
     python3 projects/paper2code/eval/score_model.py --model <this repo> --split test --seed 0
 # --split test needs scipy in the image: prefix the command with  pip install scipy &&
 ```
 
 ## Limits
 
-- The test set is small (18 items) and the gain over the base is about one item, with an interval that reaches zero.
+- The test set is small (18 items) and the gain over the base is about one item, not significant at 5%.
 - About 40% of test answers (from the base and from this model alike) end without a final answer within the
   8192-token budget; four test items are never passed by any model.
 - It was trained and measured on single-function implementations in Python (PyTorch, NumPy, SciPy), not on whole
